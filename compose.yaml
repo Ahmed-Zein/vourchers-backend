@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: 'postgres:18-alpine'
+    environment:
+      POSTGRES_DB: custiva_hub
+      POSTGRES_USER: custiva
+      POSTGRES_PASSWORD: custiva
+    ports:
+      - '127.0.0.1::5432'
+    volumes:
+      - 'postgres-data:/var/lib/postgresql'
+volumes:
+  postgres-data:

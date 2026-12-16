@@ -1,0 +1,160 @@
+package com.custiva.hub.onboarding.domain;
+
+import java.util.Collections;
+import java.util.Objects;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+import com.custiva.hub.shared.domain.ConflictException;
+import com.custiva.hub.shared.domain.InvalidFieldException;
+import com.custiva.hub.shared.domain.NotFoundException;
+import com.custiva.hub.shared.domain.SellerId;
+
+/** Aggregate root: one seller's registration, from the first choice to the last step. */
+public class SellerOnboarding {
+
+	private final SellerId sellerId;
+
+	private Offering offering;
+
+	private SellerType sellerType;
+
+	private ShopDetails shopDetails;
+
+	private PersonalDetails personalDetails;
+
+	private final SortedMap<Integer, Branch> branches;
+
+	private boolean branchesConfirmed;
+
+	private SellerOnboarding(SellerId sellerId, SortedMap<Integer, Branch> branches) {
+		this.sellerId = Objects.requireNonNull(sellerId);
+		this.branches = branches;
+	}
+
+	public static SellerOnboarding start(SellerId sellerId) {
+		return new SellerOnboarding(sellerId, new TreeMap<>());
+	}
+
+	/** Rebuilds saved state. For repositories only. */
+	public static SellerOnboarding restore(SellerId sellerId, Offering offering, SellerType sellerType,
+			ShopDetails shopDetails, PersonalDetails personalDetails, SortedMap<Integer, Branch> branches,
+			boolean branchesConfirmed) {
+		SellerOnboarding onboarding = new SellerOnboarding(sellerId, new TreeMap<>(branches));
+		onboarding.offering = offering;
+		onboarding.sellerType = sellerType;
+		onboarding.shopDetails = shopDetails;
+		onboarding.personalDetails = personalDetails;
+		onboarding.branchesConfirmed = branchesConfirmed;
+		return onboarding;
+	}
+
+	/** The first unfinished step. */
+	public OnboardingStep currentStep() {
+		if (offering == null) {
+			return OnboardingStep.OFFERING;
+		}
+		if (sellerType == null) {
+			return OnboardingStep.SELLER_TYPE;
+		}
+		if (shopDetails == null) {
+			return OnboardingStep.SHOP_DETAILS;
+		}
+		if (personalDetails == null) {
+			return OnboardingStep.PERSONAL_DETAILS;
+		}
+		return branchesConfirmed ? OnboardingStep.DOCUMENTS : OnboardingStep.BRANCHES;
+	}
+
+	/** Clears the seller type and shop details when the type is not available for the new offering. */
+	public void chooseOffering(Offering newOffering) {
+		offering = Objects.requireNonNull(newOffering);
+		if (sellerType != null && !sellerType.isAvailableFor(newOffering)) {
+			sellerType = null;
+			shopDetails = null;
+		}
+	}
+
+	/** Clears shop details that were entered for a different kind of shop. */
+	public void chooseSellerType(SellerType newType) {
+		requireReached(OnboardingStep.SELLER_TYPE);
+		if (!newType.isAvailableFor(offering)) {
+			throw new InvalidFieldException("sellerType", "SELLER_TYPE_NOT_AVAILABLE",
+					"This seller type does not match what you offer.");
+		}
+		sellerType = newType;
+		if (shopDetails != null && shopDetails.kind() != newType.shopDetailsKind()) {
+			shopDetails = null;
+		}
+	}
+
+	public void describeShop(ShopDetails details) {
+		requireReached(OnboardingStep.SHOP_DETAILS);
+		if (details.kind() != sellerType.shopDetailsKind()) {
+			throw new InvalidFieldException("kind", "SHOP_KIND_MISMATCH",
+					"These shop details do not match the seller type.");
+		}
+		shopDetails = details;
+	}
+
+	public void providePersonalDetails(PersonalDetails details) {
+		requireReached(OnboardingStep.PERSONAL_DETAILS);
+		if (!branches.isEmpty() && branches.lastKey() > details.branchCount()) {
+			throw new ConflictException("BRANCH_SLOTS_IN_USE", "Branch " + branches.lastKey() + " is already filled in.");
+		}
+		personalDetails = details;
+	}
+
+	public void saveBranch(int slot, Branch branch) {
+		requireReached(OnboardingStep.BRANCHES);
+		if (slot < 1 || slot > personalDetails.branchCount()) {
+			throw new NotFoundException("NOT_FOUND", "There is no branch " + slot + ".");
+		}
+		branches.put(slot, Objects.requireNonNull(branch));
+	}
+
+	/** One filled branch is enough; the rest can stay empty. */
+	public void confirmBranches() {
+		requireReached(OnboardingStep.BRANCHES);
+		if (branches.isEmpty()) {
+			throw new ConflictException("NO_BRANCHES_ADDED", "Add at least one branch first.");
+		}
+		branchesConfirmed = true;
+	}
+
+	private void requireReached(OnboardingStep step) {
+		if (currentStep().compareTo(step) < 0) {
+			throw new ConflictException("STEP_NOT_AVAILABLE", "Finish the earlier steps first.");
+		}
+	}
+
+	public SellerId sellerId() {
+		return sellerId;
+	}
+
+	public Offering offering() {
+		return offering;
+	}
+
+	public SellerType sellerType() {
+		return sellerType;
+	}
+
+	public ShopDetails shopDetails() {
+		return shopDetails;
+	}
+
+	public PersonalDetails personalDetails() {
+		return personalDetails;
+	}
+
+	/** Filled branches by slot number. */
+	public SortedMap<Integer, Branch> branches() {
+		return Collections.unmodifiableSortedMap(branches);
+	}
+
+	public boolean branchesConfirmed() {
+		return branchesConfirmed;
+	}
+
+}

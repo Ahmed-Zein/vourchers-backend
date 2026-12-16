@@ -1,0 +1,317 @@
+package com.custiva.hub;
+
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The screens A01d to A09d, end to end over HTTP. */
+@ApiTest
+class SellerJourneyTest {
+
+	private static final AtomicInteger NEXT_PHONE = new AtomicInteger(10_000_000);
+
+	private static final String PERSONAL = """
+			{"firstName":"Sarah","lastName":"Ahmed","countryCode":"EG","governorateId":"gov_cairo","jobTitle":"ceo",
+			 "socialMediaUrl":null,"branchCount":%d,"taxCardNumber":"441802176","commercialRegisterNumber":"12458-9331",
+			 "authorisedBrands":[{"brandName":"Samsung","certificateReference":"441-802-176"}]%s}""";
+
+	private static final String BRANCH = """
+			{"name":"Zamalek Branch","location":{"latitude":30.0609,"longitude":31.2197},"governorateId":"gov_cairo",
+			 "cityId":"city_zamalek","addressDetails":"12 Mahmoud Farid Street","landmark":null,"phone":"+201000000000"}""";
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	Fakes.TestClock clock;
+
+	private String phone;
+
+	@BeforeEach
+	void newPhone() {
+		phone = "+2010" + NEXT_PHONE.getAndIncrement();
+	}
+
+	@Test
+	void sellerRegistersAndComesBack() {
+		String session = signUp();
+		assertThat((Boolean) JsonPath.read(session, "$.isNewAccount")).isTrue();
+		assertThat((String) JsonPath.read(session, "$.seller.acceptedTermsVersion")).isEqualTo("local-draft");
+		assertThat((String) JsonPath.read(session, "$.onboarding.currentStep")).isEqualTo("offering");
+		String token = token(session);
+
+		ok(put(token, "/offering", "{\"offering\":\"market\"}"));
+		ok(put(token, "/seller-type", "{\"sellerType\":\"individual_seller\"}"));
+		ok(put(token, "/shop-details",
+				"{\"kind\":\"market\",\"name\":\"Sarah Supplies\",\"sectors\":[\"yarn_threads\",\"food_ingredients\"]}"));
+		ok(put(token, "/personal-details", PERSONAL.formatted(3, "")));
+		ok(put(token, "/branches/2", BRANCH));
+		ok(put(token, "/branches/2", BRANCH.replace("Zamalek Branch", "Renamed")));
+		ok(call(HttpMethod.POST, "/v1/seller/onboarding/branches/confirm", token, null));
+
+		clock.advance(Duration.ofMinutes(2));
+		String challenge = ok(requestCode("sign_in"), 201);
+		String returning = ok(verify(challenge, latestCode()));
+		assertThat((Boolean) JsonPath.read(returning, "$.isNewAccount")).isFalse();
+
+		MvcTestResult state = call(HttpMethod.GET, "/v1/seller/onboarding", token(returning), null);
+		assertThat(state).hasStatusOk().bodyJson().isStrictlyEqualTo("""
+				{"currentStep":"documents","offering":"market","sellerType":"individual_seller",
+				 "shopDetails":{"kind":"market","name":"Sarah Supplies","sectors":["yarn_threads","food_ingredients"]},
+				 "personalDetails":%s,
+				 "branches":[{"slot":1,"branch":null},{"slot":2,"branch":%s},{"slot":3,"branch":null}]}"""
+			.formatted(PERSONAL.formatted(3, ""), BRANCH.replace("Zamalek Branch", "Renamed")));
+	}
+
+	@Test
+	void savesTheOtherTwoShopForms() {
+		String token = token(signUp());
+		ok(put(token, "/offering", "{\"offering\":\"both\"}"));
+		ok(put(token, "/seller-type", "{\"sellerType\":\"educator\"}"));
+		assertThat(put(token, "/shop-details",
+				"{\"kind\":\"education\",\"name\":\"Academy\",\"formats\":[\"workshops\"],\"subjects\":[\"crochet\"]}"))
+			.hasStatusOk().bodyJson().extractingPath("$.shopDetails.subjects[0]").isEqualTo("crochet");
+		ok(put(token, "/seller-type", "{\"sellerType\":\"maker\"}"));
+		assertThat(put(token, "/shop-details",
+				"{\"kind\":\"workshop\",\"name\":\"Shop\",\"services\":[\"cnc_cutting\"],\"fields\":[\"glass\"]}"))
+			.hasStatusOk().bodyJson().extractingPath("$.shopDetails.fields[0]").isEqualTo("glass");
+	}
+
+	@Test
+	void wrongCodesAreCountedAcrossRequests() {
+		String challenge = ok(requestCode("sign_up"), 201);
+		String wrong = latestCode().equals("000000") ? "000001" : "000000";
+
+		assertProblem(verify(challenge, "12"), 422, "VALIDATION_FAILED");
+		MvcTestResult first = verify(challenge, wrong);
+		assertProblem(first, 422, "OTP_INCORRECT");
+		assertThat(first).bodyJson().extractingPath("$.attemptsRemaining").isEqualTo(1);
+		assertProblem(resend(challenge, "voice"), 409, "VOICE_CALL_NOT_AVAILABLE");
+		assertThat(verify(challenge, wrong)).bodyJson().extractingPath("$.voiceCallAvailable").isEqualTo(true);
+		assertProblem(verify(challenge, latestCode()), 409, "OTP_ATTEMPTS_EXHAUSTED");
+
+		clock.advance(Duration.ofMinutes(1));
+		ok(resend(challenge, "voice"));
+		ok(verify(challenge, latestCode()));
+		assertProblem(verify(challenge, latestCode()), 404, "OTP_CHALLENGE_NOT_FOUND");
+	}
+
+	@Test
+	void expiredCodesCanBeReplaced() {
+		String challenge = ok(requestCode("sign_up"), 201);
+		clock.advance(Duration.ofMinutes(10));
+		assertProblem(verify(challenge, latestCode()), 410, "OTP_EXPIRED");
+		ok(resend(challenge, "sms"));
+		ok(verify(challenge, latestCode()));
+	}
+
+	@Test
+	void limitsCodesPerPhone() {
+		ok(requestCode("sign_up"), 201);
+		MvcTestResult tooSoon = requestCode("sign_in");
+		assertProblem(tooSoon, 429, "RATE_LIMITED");
+		assertThat(tooSoon).hasHeader("Retry-After", "60");
+		for (int i = 0; i < 4; i++) {
+			clock.advance(Duration.ofMinutes(1));
+			ok(requestCode("sign_in"), 201);
+		}
+		clock.advance(Duration.ofMinutes(1));
+		MvcTestResult tooMany = requestCode("sign_in");
+		assertProblem(tooMany, 429, "RATE_LIMITED");
+		assertThat(tooMany).hasHeader("Retry-After", "3300");
+	}
+
+	@Test
+	void signInWithoutAnAccountIsRevealedOnlyAfterTheRightCode() {
+		String challenge = ok(requestCode("sign_in"), 201);
+		assertProblem(verify(challenge, latestCode()), 404, "ACCOUNT_NOT_FOUND");
+		assertProblem(verify(challenge, latestCode()), 404, "OTP_CHALLENGE_NOT_FOUND");
+	}
+
+	@Test
+	void signUpNeedsTheCurrentTerms() {
+		assertThat(post("/v1/auth/otp/challenges", "{\"purpose\":\"sign_up\",\"phone\":\"%s\"}".formatted(phone)))
+			.hasStatus(422).bodyJson().extractingPath("$.errors[0].field").isEqualTo("acceptedTermsVersion");
+		assertThat(call(HttpMethod.GET, "/v1/legal-documents/seller_terms", null, null)).hasStatusOk()
+			.bodyJson().extractingPath("$.version").isEqualTo("local-draft");
+	}
+
+	@Test
+	void refreshTokensWorkOnceAndReplayEndsTheSession() {
+		String first = JsonPath.read(signUp(), "$.tokens.refreshToken");
+		String second = JsonPath.read(ok(refresh(first)), "$.refreshToken");
+		assertProblem(refresh(first), 401, "UNAUTHORIZED");
+		assertProblem(refresh(second), 401, "UNAUTHORIZED");
+	}
+
+	@Test
+	void googleSellerAcceptsTermsWithPersonalDetails() {
+		assertProblem(post("/v1/auth/google", "{\"idToken\":\"bad\"}"), 401, "GOOGLE_TOKEN_INVALID");
+		String body = "{\"idToken\":\"google:%s\"}".formatted(phone);
+		String session = ok(post("/v1/auth/google", body));
+		assertThat((Object) JsonPath.read(session, "$.seller.phone")).isNull();
+		assertThat((Boolean) JsonPath.read(ok(post("/v1/auth/google", body)), "$.isNewAccount")).isFalse();
+
+		String token = token(session);
+		ok(put(token, "/offering", "{\"offering\":\"market\"}"));
+		ok(put(token, "/seller-type", "{\"sellerType\":\"business_owner\"}"));
+		ok(put(token, "/shop-details", "{\"kind\":\"market\",\"name\":\"Shop\",\"sectors\":[\"yarn_threads\"]}"));
+		assertThat(put(token, "/personal-details", PERSONAL.formatted(1, ""))).hasStatus(422)
+			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("acceptedTermsVersion");
+		ok(put(token, "/personal-details", PERSONAL.formatted(1, ",\"acceptedTermsVersion\":\"local-draft\"")));
+	}
+
+	@Test
+	void signsUpAndInWithEmailAndPassword() {
+		String email = phone.substring(1) + "@example.com";
+		String session = ok(password("sign-up", " Seller" + email, "correct horse"), 201);
+		assertThat((Boolean) JsonPath.read(session, "$.isNewAccount")).isTrue();
+		assertThat((String) JsonPath.read(session, "$.seller.email")).isEqualTo("seller" + email);
+		assertThat((Object) JsonPath.read(session, "$.seller.phone")).isNull();
+		ok(put(token(session), "/offering", "{\"offering\":\"market\"}"));
+
+		assertProblem(password("sign-up", "seller" + email, "another password"), 409, "EMAIL_TAKEN");
+		assertProblem(password("sign-in", "seller" + email, "wrong"), 401, "INVALID_CREDENTIALS");
+		assertProblem(password("sign-in", "nobody" + email, "correct horse"), 401, "INVALID_CREDENTIALS");
+
+		String returning = ok(password("sign-in", "SELLER" + email, "correct horse"));
+		assertThat((Boolean) JsonPath.read(returning, "$.isNewAccount")).isFalse();
+		assertThat((String) JsonPath.read(returning, "$.onboarding.currentStep")).isEqualTo("seller_type");
+	}
+
+	@Test
+	void rejectsUnusableEmailsAndPasswords() {
+		assertProblem(password("sign-up", "not-an-email", "correct horse"), 422, "VALIDATION_FAILED");
+		assertProblem(password("sign-up", "short@example.com", "1234567"), 422, "VALIDATION_FAILED");
+		assertProblem(password("sign-up", "long@example.com", "\u0643".repeat(37)), 422, "VALIDATION_FAILED");
+	}
+
+	@Test
+	void googleAccountDoesNotBlockTheSameEmailWithAPassword() {
+		ok(post("/v1/auth/google", "{\"idToken\":\"google:%s\"}".formatted(phone)));
+		assertProblem(password("sign-in", "seller@example.com", "correct horse"), 401, "INVALID_CREDENTIALS");
+		ok(password("sign-up", "seller@example.com", "correct horse"), 201);
+	}
+
+	@Test
+	void showsTheLatestCodeForAPhone() {
+		assertProblem(call(HttpMethod.GET, "/v1/auth/otp/codes/" + phone, null, null), 404, "OTP_CODE_NOT_FOUND");
+		assertProblem(call(HttpMethod.GET, "/v1/auth/otp/codes/123", null, null), 422, "VALIDATION_FAILED");
+		String challenge = ok(requestCode("sign_up"), 201);
+		assertThat(latestCode()).matches("\\d{6}");
+		ok(verify(challenge, latestCode()));
+	}
+
+	@Test
+	void reportsInvalidInputByField() {
+		String token = token(signUp());
+		assertProblem(put(token, "/seller-type", "{\"sellerType\":\"maker\"}"), 409, "STEP_NOT_AVAILABLE");
+		assertThat(put(token, "/offering", "{\"offering\":\"nope\"}")).hasStatus(422)
+			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("offering");
+		assertProblem(put(token, "/offering", "{"), 422, "VALIDATION_FAILED");
+		assertThat(put(token, "/shop-details", "{\"kind\":\"market\",\"name\":\"Shop\",\"sectors\":[\"nope\"]}"))
+			.hasStatus(422).bodyJson().extractingPath("$.errors[0].field").isEqualTo("sectors");
+		assertThat(put(token, "/personal-details", PERSONAL.formatted(1, "").replace("Samsung", " "))).hasStatus(422)
+			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("authorisedBrands[0].brandName");
+		assertThat(put(token, "/branches/1", BRANCH.replace("city_zamalek", "city_luxor"))).hasStatus(422)
+			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("cityId");
+	}
+
+	@Test
+	void protectsOnboardingAndOpensReferenceData() {
+		assertProblem(call(HttpMethod.GET, "/v1/seller/onboarding", null, null), 401, "UNAUTHORIZED");
+		assertProblem(call(HttpMethod.GET, "/v1/seller/onboarding", "not-a-token", null), 401, "UNAUTHORIZED");
+		assertThat(call(HttpMethod.GET, "/v1/catalog/seller-types?offering=market", null, null)).hasStatusOk()
+			.bodyJson().extractingPath("$.data[*].code").asArray()
+			.containsExactly("individual_seller", "business_owner", "maker");
+		assertThat(call(HttpMethod.GET, "/v1/catalog/options?group=teaching_formats", null, null)).hasStatusOk()
+			.bodyJson().extractingPath("$.data").asArray().hasSize(19);
+		assertThat(call(HttpMethod.GET, "/v1/locations/governorates?countryCode=EG", null, null)).hasStatusOk()
+			.bodyJson().extractingPath("$.data").asArray().hasSize(27);
+		assertProblem(call(HttpMethod.GET, "/v1/catalog/options", null, null), 422, "VALIDATION_FAILED");
+	}
+
+	private String latestCode() {
+		return JsonPath.read(ok(call(HttpMethod.GET, "/v1/auth/otp/codes/" + phone, null, null)), "$.code");
+	}
+
+	private String signUp() {
+		return ok(verify(ok(requestCode("sign_up"), 201), latestCode()));
+	}
+
+	private MvcTestResult requestCode(String purpose) {
+		String terms = purpose.equals("sign_up") ? ",\"acceptedTermsVersion\":\"local-draft\"" : "";
+		return post("/v1/auth/otp/challenges",
+				"{\"purpose\":\"%s\",\"phone\":\"%s\"%s}".formatted(purpose, phone, terms));
+	}
+
+	private MvcTestResult verify(String challenge, String code) {
+		return post(challengePath(challenge) + "/verify", "{\"code\":\"%s\"}".formatted(code));
+	}
+
+	private MvcTestResult resend(String challenge, String channel) {
+		return post(challengePath(challenge) + "/resend", "{\"channel\":\"%s\"}".formatted(channel));
+	}
+
+	private MvcTestResult password(String action, String email, String password) {
+		return post("/v1/auth/password/" + action,
+				"{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password));
+	}
+
+	private MvcTestResult refresh(String token) {
+		return post("/v1/auth/token/refresh", "{\"refreshToken\":\"%s\"}".formatted(token));
+	}
+
+	private static String challengePath(String challenge) {
+		return "/v1/auth/otp/challenges/" + JsonPath.<String>read(challenge, "$.id");
+	}
+
+	private static String token(String session) {
+		return JsonPath.read(session, "$.tokens.accessToken");
+	}
+
+	private MvcTestResult put(String token, String path, String body) {
+		return call(HttpMethod.PUT, "/v1/seller/onboarding" + path, token, body);
+	}
+
+	private MvcTestResult post(String path, String body) {
+		return call(HttpMethod.POST, path, null, body);
+	}
+
+	private MvcTestResult call(HttpMethod method, String path, String token, String body) {
+		var request = mvc.method(method).uri(path);
+		if (token != null) {
+			request.header("Authorization", "Bearer " + token);
+		}
+		if (body != null) {
+			request.contentType(MediaType.APPLICATION_JSON).content(body);
+		}
+		return request.exchange();
+	}
+
+	private static String ok(MvcTestResult result) {
+		return ok(result, 200);
+	}
+
+	private static String ok(MvcTestResult result, int status) {
+		assertThat(result).hasStatus(status);
+		return new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+	}
+
+	private static void assertProblem(MvcTestResult result, int status, String code) {
+		assertThat(result).hasStatus(status).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(result).bodyJson().extractingPath("$.code").isEqualTo(code);
+	}
+
+}

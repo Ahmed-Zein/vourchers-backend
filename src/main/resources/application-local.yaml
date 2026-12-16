@@ -1,0 +1,12 @@
+# Local development only: starts PostgreSQL from compose.yaml and logs OTP codes.
+spring:
+  docker:
+    compose:
+      enabled: true
+  flyway:
+    locations: classpath:db/migration,classpath:db/local
+
+custiva:
+  identity:
+    jwt-secret: local-only-jwt-secret-do-not-use-elsewhere
+    otp-secret: local-only-otp-secret-do-not-use-elsewhere

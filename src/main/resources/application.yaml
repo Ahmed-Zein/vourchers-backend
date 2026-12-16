@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: market-and-educational-hub
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  docker:
+    compose:
+      enabled: false
+  jackson:
+    mapper:
+      accept-case-insensitive-enums: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+custiva:
+  identity:
+    # HS256 key for access tokens and HMAC key for stored OTP codes. At least 32 characters each.
+    jwt-secret: ${CUSTIVA_JWT_SECRET}
+    otp-secret: ${CUSTIVA_OTP_SECRET}
+    # OAuth client ids allowed as Google ID token audience. Empty disables Google sign-in.
+    google-client-ids: ${CUSTIVA_GOOGLE_CLIENT_IDS:}
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
+    otp-resend-cooldown: 60s
+    otp-max-sends-per-hour: 5
