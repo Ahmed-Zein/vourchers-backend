@@ -216,6 +216,33 @@ class SellerJourneyTest {
 
 	private static final String CONTRACT = "/v1/seller/contract";
 
+	@Test
+	void trainerResumesAfterRetakeAndKeepsDigitalReceipt() throws Exception {
+		String owner = onlineTrainer();
+		String staff = operatorToken();
+		String id = submitted(owner);
+		ok(decision(staff, id, claim(staff, id), "retake", """
+				{"outcome":"fixes_needed","reason":"Retake ID","corrections":[{"target":"back","reason":"Blurry"}]}"""), 201);
+		String corrected = upload(owner, "back", tag(owner), image("png"));
+		clock.advance(Duration.ofMinutes(2));
+		String session = ok(verify(ok(requestCode("sign_in"), 201), latestCode()));
+		assertThat((String) JsonPath.read(session, "$.onboarding.nextAction")).isEqualTo("resubmit");
+		owner = token(session);
+		ok(submit(owner, corrected, "retry"), 201);
+		String next = reviewId(owner);
+		ok(decision(staff, next, claim(staff, next), "approve", """
+				{"outcome":"approved","reason":"Verified"}"""), 201);
+		var contract = call(HttpMethod.GET, CONTRACT, owner, null);
+		assertThat(contract).hasStatusOk();
+		String version = contract.getResponse().getHeader("ETag");
+		String signed = ok(contractChange(owner, HttpMethod.POST, "/signatures", version, SIGNATURE), 201);
+		String reference = JsonPath.read(signed, "$.receipt.reference");
+		assertThat(reference).isNotBlank();
+		assertThat(call(HttpMethod.GET, CONTRACT, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.receipt.reference").isEqualTo(reference);
+		assertSellerAction(owner, "home");
+	}
+
 	private String approved() throws Exception {
 		String owner = onlineTrainer();
 		String id = submitted(owner);
@@ -363,9 +390,22 @@ class SellerJourneyTest {
 	}
 
 	@Test
-	void aReplacementNeedsItsOwnConfirmationAndReview() throws Exception {
-		String owner = approved();
+	void businessOwnerWithOneOfFiveBranchesReplacesReturnedPaperBeforeActivation() throws Exception {
+		String owner = token(signUp());
+		ok(put(owner, "/offering", """
+				{"offering":"market"}"""));
+		ok(put(owner, "/seller-type", """
+				{"sellerType":"business_owner"}"""));
+		ok(put(owner, "/shop-details", """
+				{"kind":"market","name":"Sarah Supplies","sectors":["yarn_threads"]}"""));
+		ok(put(owner, "/personal-details", PERSONAL.formatted(5, "")));
+		ok(put(owner, "/branches/3", BRANCH));
+		assertThat(call(HttpMethod.POST, "/v1/seller/onboarding/branches/confirm", owner, null))
+			.hasStatusOk().bodyJson().extractingPath("$.branches.length()").isEqualTo(5);
+		String application = submitted(owner);
 		String staff = operatorToken();
+		ok(decision(staff, application, claim(staff, application), "approve", """
+				{"outcome":"approved","reason":"Verified"}"""), 201);
 		String tag = paperReturn(owner, staff);
 		var attachment = attach(owner, tag, image("jpeg"));
 		assertThat(ok(attachment)).contains("copy_attached");
