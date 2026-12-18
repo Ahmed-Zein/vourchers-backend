@@ -3,7 +3,7 @@ info:
   title: Custiva Seller Onboarding API
   version: 0.4.0
   description: |
-    Contract derived from the seller onboarding screens A01a-A11.
+    Batch 01 covers seller onboarding through home status and optional support (A01a-A15).
     See README.md for the screen-to-endpoint map and open questions.
 
     A10 accepts ID images and confirmation. A11 and A12a-c show application outcomes. A12d through A14 cover agreement review, signing and activation.
@@ -24,10 +24,15 @@ security:
   - bearerAuth: []
 tags:
   - name: Auth
+    description: Seller sign-up, sign-in and session renewal.
   - name: Legal
+    description: Versioned terms and privacy notices.
   - name: Catalog
+    description: Choices for the registration forms.
   - name: Locations
+    description: Country, address and map lookups.
   - name: Onboarding
+    description: Seller drafts, ID images, submissions and application outcomes.
   - name: Signing
     description: Seller agreements and activation.
   - name: Reviews

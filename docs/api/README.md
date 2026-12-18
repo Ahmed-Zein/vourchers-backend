@@ -92,6 +92,12 @@ For digital signing submit the full name, agreementVersion, refundVersion, offer
 
 Upload a signed PDF, JPEG or PNG (10 MB maximum) as multipart file. Confirm the returned copyId and agreementVersion with signedConfirmed=true. The attachment stays fixed until review. A 24-hour target is informational. Filter the review queue by kind=paper_signature or omit kind to list both types. Claim the check and fetch evidence/paper_copy. Decisions accept signed or copy_rejected with a reason and optional affectedPage for rejection. A returned seller can sign digitally or replace the copy. Physical delivery does not gate activation. The document endpoint returns the accepted upload after paper approval. Paper receipts show the registered seller name and Operator acceptance time. The physical signing time is unknown. GET /seller/application, GET /seller/onboarding and GET /seller/home point to the same signing action.
 
+## Recheck the Batch 01 demo
+
+Run `./mvnw -Dtest=SellerJourneyTest test` with Docker available. The trainer case resumes after a corrected ID and checks the digital receipt. The business owner case confirms one of five branches and replaces a returned paper copy. Both use synthetic images and local draft agreements.
+
+Run `./mvnw verify` for the complete suite. ContractTest checks paths and methods. When changing a response, also compare actual JSON with the corresponding OpenAPI schema.
+
 ## Not covered
 
 - Production legal content, signature verification requirements and external delivery.
