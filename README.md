@@ -12,6 +12,10 @@ Needs JDK 25 and Docker.
 
 This uses the `local` profile: it starts PostgreSQL from `compose.yaml`, applies the migrations, and needs no Google or SMS setup. Sign in with email and password, or use the phone flow and use fixed code `1234` locally. You can also read it from `GET /v1/auth/otp/codes/{phone}` (also in the log). These endpoints do not exist in other profiles. The API is at `http://localhost:8080/v1`.
 
+Open the [local HTML client](http://127.0.0.1:8080/swagger/client.html) to walk through the API. Use synthetic accounts and the two sample image buttons. Switch between Seller and Operator in the same tab. Open **API requests** to inspect responses. Refresh inside the client to check a decision. Reloading the browser clears the in-memory sessions, and signing back in resumes the saved application.
+
+For the full flow, configure evidence storage and the Operator password as described below. If you saved a demo password in `~/.config/custiva/local-operator.txt`, export `CUSTIVA_OPERATOR_PASSWORD="$(cat ~/.config/custiva/local-operator.txt)"` before starting the server. Keep the demo bound to loopback with `./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.address=127.0.0.1`.
+
 Swagger UI is at `http://localhost:8080/swagger-ui.html`, in the `local` profile only. To call protected endpoints:
 
 1. `POST /auth/password/sign-up` with an email and a password of 8+ characters.
