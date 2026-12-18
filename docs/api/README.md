@@ -57,7 +57,7 @@ Each row says what the contract does today, so work can start before it is answe
 | 10 | Social media is optional on A08a, required on A08b | Optional |
 | 11 | A09c marks no field as required | Pin, governorate, city and address details are required; landmark, phone and name are optional |
 | 12 | A09c shows a "Workshop" chip with no explanation | Left out |
-| 13 | "Seller type cannot be changed casually" | Editable for now. Must lock on completion, which needs step 4 |
+| 13 | "Seller type cannot be changed casually" | Editable in draft. First submission locks offering and seller type |
 | 14 | Commercial register format is unclear (`12458 — 9331`) | Free text up to 30 characters |
 | 15 | No resend wait time is shown | The server returns `resendAvailableAt` with a configurable 60-second default |
 
