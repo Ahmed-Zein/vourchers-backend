@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.custiva.hub.onboarding.domain.Correction;
 import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.shared.domain.SellerId;
 
@@ -26,6 +27,12 @@ public interface Rounds {
 	Round get(UUID attempt);
 
 	Optional<Round> receipt(SellerId seller, String operation, String key);
+
+	void finish(UUID id, String key, List<Correction> corrections);
+
+	List<Correction> corrections(UUID id);
+
+	void address(UUID id, String target);
 
 	List<Item> pending(UUID after);
 

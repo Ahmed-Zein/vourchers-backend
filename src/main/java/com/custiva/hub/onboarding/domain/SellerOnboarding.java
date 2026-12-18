@@ -1,6 +1,7 @@
 package com.custiva.hub.onboarding.domain;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -143,9 +144,30 @@ public class SellerOnboarding {
 		requireReached(OnboardingStep.DOCUMENTS);
 	}
 
-	public void replaceImage(Application.Side side, Application.Image image) {
-		requireDocuments();
-		application = application.replace(side, image);
+	public void replaceImage(Application.Side side, Application.Image image, List<Correction> fixes) {
+		if (!application.submitted()) {
+			requireDocuments();
+		}
+		application = application.replace(side, image, fixes);
+	}
+
+	public void decide(Review review) {
+		application = application.decided(review);
+	}
+
+	public void reopen(java.util.UUID next, String key, java.time.Instant now, boolean reconsider,
+			Review review, boolean used, List<Correction> fixes) {
+		application = application.reopen(next, key, now, reconsider, review, used, fixes);
+	}
+
+	public void correctRegister(String number, List<Correction> fixes) {
+		application.requireCorrection(Correction.REGISTER, fixes);
+		if (number == null || number.strip().equals(personalDetails.commercialRegisterNumber())) {
+			throw new InvalidFieldException(Correction.REGISTER, "INVALID", "Provide a corrected register number.");
+		}
+		var p = personalDetails;
+		personalDetails = new PersonalDetails(p.firstName(), p.lastName(), p.countryCode(), p.governorateId(),
+				p.jobTitle(), p.socialMediaUrl(), p.branchCount(), p.taxCardNumber(), number, p.authorisedBrands());
 	}
 
 	public void submit(String key, java.time.Instant now) {

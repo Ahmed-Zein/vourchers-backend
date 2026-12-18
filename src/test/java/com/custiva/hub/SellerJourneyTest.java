@@ -87,6 +87,119 @@ class SellerJourneyTest {
 			.isEqualTo(image("png"));
 	}
 
+	private String reviewId(String owner) {
+		String state = ok(call(HttpMethod.GET, APP, owner, null));
+		return jdbc.sql("select review_attempt::text from seller_onboarding where application_id = ?")
+			.param(java.util.UUID.fromString(JsonPath.read(state, "$.id"))).query(String.class).single();
+	}
+
+	private String tag(String owner) {
+		var status = call(HttpMethod.GET, APP, owner, null);
+		assertThat(status).hasStatusOk();
+		return status.getResponse().getHeader("ETag");
+	}
+
+	private MvcTestResult decision(String staff, String id, String version, String key, String body) {
+		return mvc.post().uri(QUEUE + "/" + id + "/decisions").header("Authorization", "Bearer " + staff)
+			.header("If-Match", version).header("Idempotency-Key", key)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	private String claim(String actor, String id) {
+		var result = call(HttpMethod.PUT, QUEUE + "/" + id + "/claim", actor, null);
+		assertThat(result).hasStatusOk();
+		return result.getResponse().getHeader("ETag");
+	}
+
+	private MvcTestResult reconsider(String owner, String version, String key) {
+		return mvc.post().uri(APP + "/review-requests").header("Authorization", "Bearer " + owner)
+			.header("If-Match", version).header("Idempotency-Key", key).exchange();
+	}
+
+	private static final String REJECT = """
+			{"outcome":"rejected","reason":"Outside the supported categories"}""";
+
+	@Test
+	void oneSecondReviewEvenAfterAnotherRejection() throws Exception {
+		String owner = onlineTrainer();
+		String id = submitted(owner);
+		String staff = operatorToken();
+		ok(decision(staff, id, claim(staff, id), "decline", REJECT), 201);
+		String version = tag(owner);
+		clock.advance(Duration.ofHours(336).minusSeconds(1));
+		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.canRequestReview").isEqualTo(true);
+		String result = ok(reconsider(owner, version, "retry"), 201);
+		clock.advance(Duration.ofSeconds(1));
+		assertThat(ok(reconsider(owner, version, "retry"), 201)).isEqualTo(result);
+		String second = reviewId(owner);
+		assertThat(second).isNotEqualTo(id);
+		ok(decision(staff, second, claim(staff, second), "again", REJECT), 201);
+		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.canRequestReview").isEqualTo(false);
+		assertThat(reconsider(owner, tag(owner), "third")).hasStatus(409);
+	}
+
+	@Test
+	void closesAtExactly336Hours() throws Exception {
+		String owner = onlineTrainer();
+		String id = submitted(owner);
+		String staff = operatorToken();
+		ok(decision(staff, id, claim(staff, id), "decline", REJECT), 201);
+		String version = tag(owner);
+		clock.advance(Duration.ofHours(336));
+		assertThat(reconsider(owner, version, "too-late")).hasStatus(409);
+		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.status").isEqualTo("rejected");
+	}
+
+	@Test
+	void fixesOnlyReturnedItemsThenApprovesOnce() throws Exception {
+		String owner = onlineTrainer();
+		String id = submitted(owner);
+		String staff = operatorToken();
+		String fixes = """
+				{"outcome":"fixes_needed","reason":"Two items need attention","corrections":[
+				{"target":"back","reason":"Blurry"},{"target":"commercialRegisterNumber","reason":"Check number"}]}""";
+		assertThat(decision(staff, id, "\"1\"", "fix", fixes)).hasStatus(403);
+		String version = claim(staff, id);
+		assertThat(decision(staff, id, "\"1\"", "fix", fixes)).hasStatus(412);
+		assertThat(decision(staff, id, version, "fix", fixes.replace("back", "sellerType"))).hasStatus(422);
+		String original = ok(decision(staff, id, version, "fix", fixes), 201);
+		assertThat(ok(decision(staff, id, version, "fix", fixes), 201)).isEqualTo(original);
+		assertThat(decision(staff, id, version, "fix", REJECT)).hasStatus(409);
+		assertThat(call(HttpMethod.GET, QUEUE + "/" + id + "/evidence/front", staff, null)).hasStatus(403);
+		String current = tag(owner);
+		assertThat(putImage(owner, "front", current, image("png"))).hasStatus(409);
+		String corrected = upload(owner, "back", current, image("png"));
+		assertThat(submit(owner, corrected, "resend")).hasStatus(409);
+		assertThat(mvc.patch().uri(APP).header("Authorization", "Bearer " + owner)
+			.header("If-Match", corrected).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"commercialRegisterNumber\":\"0099\",\"sellerType\":\"maker\"}")).hasStatus(422);
+		assertThat(mvc.patch().uri(APP).header("Authorization", "Bearer " + owner)
+			.header("If-Match", corrected).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"commercialRegisterNumber\":\"0099\"}")).hasStatusOk().bodyJson()
+			.extractingPath("$.nextAction").isEqualTo("resubmit");
+		clock.advance(Duration.ofHours(2));
+		String response = ok(submit(owner, tag(owner), "resend"), 201);
+		assertThat(java.time.Instant.parse(JsonPath.read(response, "$.targetAt")))
+			.isEqualTo(clock.instant().plus(Duration.ofHours(24)));
+		String next = reviewId(owner);
+		assertThat(next).isNotEqualTo(id);
+		assertThat(jdbc.sql("select count(distinct queued_at) from application_round where attempt in (?,?)")
+			.params(java.util.UUID.fromString(id), java.util.UUID.fromString(next)).query(Integer.class).single()).isOne();
+		assertThat(call(HttpMethod.GET, QUEUE + "/" + id, staff, null)).hasStatus(409);
+		String nextTag = claim(staff, next);
+		assertThat(ok(call(HttpMethod.GET, QUEUE + "/" + next, staff, null))).contains("0099", "Two items");
+		assertThat(call(HttpMethod.GET, QUEUE + "/" + next + "/evidence/front", staff, null))
+			.hasStatusOk().body().isEqualTo(image("png"));
+		ok(decision(staff, next, nextTag, "approve", "{\"outcome\":\"approved\",\"reason\":\"Verified\"}"), 201);
+		assertThat(ok(call(HttpMethod.GET, APP, owner, null))).contains("approved", "crochet", "review_agreement");
+		assertThat(ok(call(HttpMethod.GET, "/v1/seller/onboarding", owner, null))).contains("review_agreement");
+		assertThat(ok(call(HttpMethod.GET, QUEUE, staff, null))).doesNotContain(next);
+		assertThat(reconsider(owner, tag(owner), "late")).hasStatus(409);
+	}
+
 	private static final String APP = "/v1/seller/application";
 
 	@Test

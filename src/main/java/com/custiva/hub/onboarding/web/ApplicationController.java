@@ -1,13 +1,10 @@
 package com.custiva.hub.onboarding.web;
 
 import java.io.IOException;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.Map;
 
 import com.custiva.hub.onboarding.application.ApplicationService;
-import com.custiva.hub.onboarding.domain.Application;
+import com.custiva.hub.onboarding.application.ApplicationService.State;
 import com.custiva.hub.onboarding.domain.Application.Side;
 import com.custiva.hub.shared.domain.InvalidFieldException;
 import com.custiva.hub.shared.domain.SellerId;
@@ -22,6 +19,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -33,7 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/seller/application")
-class ApplicationController {
+class ApplicationController extends VersionedController {
 
 	private final ApplicationService applications;
 	private final IdImageValidator images;
@@ -41,10 +40,6 @@ class ApplicationController {
 	ApplicationController(ApplicationService applications, IdImageValidator images) {
 		this.applications = applications;
 		this.images = images;
-	}
-
-	record State(UUID id, int version, String status, List<String> presentSides, Instant submittedAt,
-			Instant targetAt, String nextAction) {
 	}
 
 	@GetMapping
@@ -71,49 +66,31 @@ class ApplicationController {
 	ResponseEntity<State> submit(@AuthenticationPrincipal Jwt token,
 			@RequestHeader(name = "If-Match", required = false) String tag,
 			@RequestHeader(name = "Idempotency-Key", required = false) String key) {
-		if (key == null || key.isBlank() || key.length() > 128) {
-			throw new InvalidFieldException("Idempotency-Key", "INVALID", "Supply a key of 1 to 128 characters.");
-		}
-		return response(applications.submit(SellerId.of(token.getSubject()), version(tag), key), HttpStatus.CREATED);
+		return response(applications.submit(SellerId.of(token.getSubject()), version(tag), key(key), false),
+				HttpStatus.CREATED);
 	}
 
-	private static ResponseEntity<State> response(Application app, HttpStatus status) {
-		List<String> sides = new ArrayList<>();
-		if (app.front() != null) {
-			sides.add("front");
+	@PostMapping("/review-requests")
+	ResponseEntity<State> reconsider(@AuthenticationPrincipal Jwt token,
+			@RequestHeader(name = "If-Match", required = false) String tag,
+			@RequestHeader(name = "Idempotency-Key", required = false) String key) {
+		return response(applications.submit(SellerId.of(token.getSubject()), version(tag), key(key), true),
+				HttpStatus.CREATED);
+	}
+
+	@PatchMapping
+	ResponseEntity<State> correctRegister(@AuthenticationPrincipal Jwt token,
+			@RequestHeader(name = "If-Match", required = false) String tag, @RequestBody Map<String, Object> input) {
+		if (input.size() != 1 || !(input.get("commercialRegisterNumber") instanceof String number)) {
+			throw new InvalidFieldException("commercialRegisterNumber", "INVALID", "Send only the corrected number.");
 		}
-		if (app.back() != null) {
-			sides.add("back");
-		}
-		String action = app.submitted() ? "check_status"
-				: app.front() == null ? "upload_front" : app.back() == null ? "upload_back" : "confirm";
-		State state = new State(app.id(), app.version(), app.submitted() ? "under_review" : "draft",
-				sides, app.submittedAt(), null, action);
+		return response(applications.correctRegister(SellerId.of(token.getSubject()), version(tag), number),
+				HttpStatus.OK);
+	}
+
+	private static ResponseEntity<State> response(State state, HttpStatus status) {
 		return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
-			.eTag("\"" + app.version() + "\"").body(state);
-	}
-
-	private static int version(String tag) {
-		if (tag == null) {
-			throw new MissingVersion();
-		}
-		if (!tag.matches("\"[0-9]{1,9}\"")) {
-			throw new ApplicationService.StaleVersion();
-		}
-		return Integer.parseInt(tag.substring(1, tag.length() - 1));
-	}
-
-	private static class MissingVersion extends RuntimeException {
-	}
-
-	@ExceptionHandler(MissingVersion.class)
-	ProblemDetail missingVersion() {
-		return Problems.of(HttpStatus.PRECONDITION_REQUIRED, "MISSING_VERSION", "Supply If-Match.");
-	}
-
-	@ExceptionHandler(ApplicationService.StaleVersion.class)
-	ProblemDetail stale() {
-		return Problems.of(HttpStatus.PRECONDITION_FAILED, "STALE_VERSION", "Reload the application.");
+			.eTag("\"" + state.version() + "\"").body(state);
 	}
 
 	@ExceptionHandler(IdImageValidator.ImageError.class)

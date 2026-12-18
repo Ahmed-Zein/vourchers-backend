@@ -6,7 +6,7 @@ info:
     Contract derived from the seller onboarding screens A01a-A11.
     See README.md for the screen-to-endpoint map and open questions.
 
-    A10 accepts ID images and confirmation. A11 shows pending review. A12 through A14 are future work.
+    A10 accepts ID images and confirmation. A11 and A12a-c show application outcomes. Contract signing and activation are future work.
     Application review and paper signature review have independent outcomes.
     Private evidence uses opaque references. Storage paths and encryption keys are never response fields.
 
@@ -889,6 +889,25 @@ paths:
         '409': { $ref: '#/components/responses/StepConflict' }
 
   /seller/application:
+    patch:
+      tags: [Onboarding]
+      operationId: correctRegister
+      summary: Correct a flagged commercial register number
+      x-screens: [A11, A12a, A12b, A12c]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterChange' }
+      responses:
+        '200': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
     get:
       tags: [Onboarding]
       operationId: getApplication
@@ -903,7 +922,7 @@ paths:
     get:
       tags: [Onboarding]
       operationId: getIdImage
-      summary: Preview one side of the seller's own draft ID
+      summary: Preview one side of the seller's own draft or flagged ID
       x-screens: [A10a, A10b, A10c, A10d]
       parameters:
         - $ref: '#/components/parameters/IdSide'
@@ -921,7 +940,7 @@ paths:
     put:
       tags: [Onboarding]
       operationId: replaceIdImage
-      summary: Save or retake one ID image
+      summary: Save or retake one ID image in draft or when flagged
       description: JPEG or PNG, default 5 MiB per image, up to 16 megapixels. Keep the other side.
       x-screens: [A10a, A10b, A10c, A10d]
       parameters:
@@ -951,7 +970,7 @@ paths:
     post:
       tags: [Onboarding]
       operationId: submitApplication
-      summary: Confirm both sides and submit once for review
+      summary: Submit a draft or resend after addressing all flagged items
       description: No body. Reuse the original key and version to replay a successful confirmation.
       x-screens: [A10c, A11]
       parameters:
@@ -1055,11 +1074,67 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /operator/reviews/{id}/decisions:
+    post:
+      tags: [Reviews]
+      operationId: decideApplication
+      summary: Decide the claimed version once
+      x-screens: [A11, A12a, A12b, A12c]
+      description: Use the review ETag. Send each correction target once with an individual reason. Repeat the key and body for a retry.
+      parameters:
+        - $ref: '#/components/parameters/ReviewId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Verdict' }
+      responses:
+        '201':
+          description: Decision recorded
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionReceipt' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+
+  /seller/application/review-requests:
+    post:
+      tags: [Onboarding]
+      operationId: requestSecondReview
+      summary: Request one reconsideration before the 336-hour cutoff
+      x-screens: [A11, A12a, A12b, A12c]
+      description: Replay with the original key and application ETag. A second rejection never restarts the deadline.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestKey'
+      responses:
+        '201': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
 
   parameters:
+    RequestKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
     ReviewId:
       name: id
       in: path
@@ -1441,7 +1516,7 @@ components:
       properties:
         nextAction:
           type: string
-          enum: [offering, seller_type, shop_details, personal_details, branches, documents, check_status]
+          enum: [offering, seller_type, shop_details, personal_details, branches, documents, check_status, correct_application, view_rejection, review_agreement]
         currentStep:
           description: First unfinished step
           $ref: '#/components/schemas/OnboardingStep'
@@ -1500,20 +1575,70 @@ components:
               outcome: { type: string }
               reason: { type: string }
               decidedAt: { type: string, format: date-time }
+    RegisterChange:
+      type: object
+      additionalProperties: false
+      required: [commercialRegisterNumber]
+      properties:
+        commercialRegisterNumber: { type: string, minLength: 1, maxLength: 30 }
+    Fix:
+      type: object
+      required: [target, reason]
+      properties:
+        target: { type: string, enum: [front, back, commercialRegisterNumber] }
+        reason: { type: string, minLength: 1 }
+    Verdict:
+      type: object
+      required: [outcome, reason]
+      properties:
+        outcome: { type: string, enum: [approved, fixes_needed, rejected] }
+        reason: { type: string, minLength: 1 }
+        corrections:
+          type: array
+          description: At least one item for fixes_needed. Omit for other outcomes.
+          maxItems: 3
+          items: { $ref: '#/components/schemas/Fix' }
+      example:
+        outcome: fixes_needed
+        reason: Replace unclear image
+        corrections: [{ target: back, reason: Show all four corners }]
+    DecisionReceipt:
+      type: object
+      required: [attempt, outcome, reason, decidedAt]
+      properties:
+        attempt: { type: string, format: uuid }
+        outcome: { type: string }
+        reason: { type: string }
+        decidedAt: { type: string, format: date-time }
     Application:
       type: object
       required: [id, version, status, presentSides, submittedAt, targetAt, nextAction]
       properties:
         id: { type: string, format: uuid }
         version: { type: integer }
-        status: { type: string, enum: [draft, under_review] }
+        status: { type: string, enum: [draft, under_review, approved, rejected, fixes_needed] }
         presentSides:
           type: array
           uniqueItems: true
           items: { type: string, enum: [front, back] }
         submittedAt: { type: [string, 'null'], format: date-time }
         targetAt: { type: [string, 'null'], format: date-time }
-        nextAction: { type: string, enum: [upload_front, upload_back, confirm, check_status] }
+        nextAction: { type: string, enum: [upload_front, upload_back, confirm, check_status, correct_application, resubmit, view_rejection, review_agreement] }
+        corrections:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Fix'
+              - type: object
+                properties:
+                  addressed: { type: boolean }
+        reason: { type: [string, 'null'] }
+        rejectionReason: { type: [string, 'null'] }
+        reviewRequestUntil: { type: [string, 'null'], format: date-time }
+        canRequestReview: { type: boolean }
+        eligibleCategories:
+          type: array
+          items: { type: string }
     Problem:
       type: object
       description: RFC 9457 problem details plus a stable `code`

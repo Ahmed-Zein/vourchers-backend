@@ -1,6 +1,8 @@
 package com.custiva.hub.onboarding.domain;
 
 import java.time.Instant;
+import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 import com.custiva.hub.shared.domain.ConflictException;
@@ -38,10 +40,54 @@ public record Application(UUID id, int version, Image front, Image back, Instant
 		};
 	}
 
-	public Application replace(Side side, Image image) {
-		requireEditable();
+	public String nextAction() {
+		return switch (outcome) {
+			case APPROVED -> "review_agreement";
+			case REJECTED -> "view_rejection";
+			case FIXES_NEEDED -> "correct_application";
+			default -> "check_status";
+		};
+	}
+
+	public Application decided(Review decision) {
+		if (outcome != Review.Outcome.PENDING || !attempt.equals(decision.id())) {
+			throw new ConflictException("STALE_REVIEW", "Review is no longer pending.");
+		}
+		return new Application(id, version, front, back, submittedAt, submissionKey, attempt, decision.outcome());
+	}
+
+	public static Instant deadline(Review review, boolean used) {
+		return review.outcome() == Review.Outcome.REJECTED && !used
+				? review.at().plus(Duration.ofDays(14)) : null;
+	}
+
+	public Application reopen(UUID next, String key, Instant now, boolean reconsider,
+			Review review, boolean used, List<Correction> fixes) {
+		if (reconsider) {
+			Instant until = deadline(review, used);
+			if (until == null || !now.isBefore(until)) {
+				throw new ConflictException("REVIEW_UNAVAILABLE", "Second review is unavailable.");
+			}
+		}
+		else if (outcome != Review.Outcome.FIXES_NEEDED || fixes.isEmpty()
+				|| fixes.stream().anyMatch(fix -> !fix.addressed())) {
+			throw new ConflictException("NOT_READY", "Address all requested corrections before resubmitting.");
+		}
+		return new Application(id, version, front, back, now, key, next, Review.Outcome.PENDING);
+	}
+
+	public void requireCorrection(String target, List<Correction> fixes) {
+		if (outcome != Review.Outcome.FIXES_NEEDED || fixes.stream().noneMatch(f -> f.target().equals(target))) {
+			throw new ConflictException("ONBOARDING_LOCKED", "Only requested corrections can be changed.");
+		}
+	}
+
+	public Application replace(Side side, Image image, List<Correction> fixes) {
+		if (submitted()) {
+			requireCorrection(side.name().toLowerCase(java.util.Locale.ROOT), fixes);
+		}
 		return new Application(id, version, side == Side.FRONT ? image : front, side == Side.BACK ? image : back,
-				null, null, null, null);
+				submittedAt, submissionKey, attempt, outcome);
 	}
 
 	public Application submit(String key, Instant now) {

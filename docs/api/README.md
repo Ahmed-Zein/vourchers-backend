@@ -1,6 +1,6 @@
 # Seller onboarding API contracts
 
-The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 registration screenshots and the Batch 01 ID submission flow through A11. This copy is the source of truth; `ContractTest` fails when the code and the contract list different endpoints.
+The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 registration screenshots and the Batch 01 ID submission flow through A12c. This copy is the source of truth; `ContractTest` fails when the code and the contract list different endpoints.
 
 ## Screen map
 
@@ -23,7 +23,7 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 r
 | 16 | A09b Map search | `GET /locations/search`, `GET /locations/reverse-geocode` |
 | 17 | A09c Branch address | `GET /locations/governorates`, `GET /locations/cities`, `PUT /seller/onboarding/branches/{slot}` |
 | A10a–d | Identity images | `GET /seller/application`, `PUT` or `GET /seller/application/id-images/{side}`, `POST /seller/application/submissions` |
-| A11, A12a–c, A14a/d/e | Application result | `GET /seller/application` returns pending status. Decisions and corrections follow in Phase 4 |
+| A11, A12a–c, A14a/d/e | Application result | `GET /seller/application` returns progress and decisions. Correct a flagged number with PATCH on that path. Replace flagged images with PUT, then reuse submissions. POST `/seller/application/review-requests` for reconsideration. |
 | A12d–j, A13, A14b/c | Agreement and paper check | Separate paper review history. Signing and home follow in Phase 5 |
 
 Review ownership comes from the submitted record. Only a designated Operator with the relevant grant and claim may decide or read submitted evidence. The seller sees the saved result without internal reviewer details. A returned paper copy leaves the application verdict intact.
@@ -35,6 +35,8 @@ Review ownership comes from the submitted record. Only a designated Operator wit
 Figma describes the seller outcomes. The local server provides one staff identity. Set `CUSTIVA_OPERATOR_PASSWORD` to a separate random value of at least 16 characters. Without it, login is disabled. POST `/auth/operator` with a JSON password and use the returned bearer token on Operator routes only. It expires in 15 minutes or on restart. Seller credentials cannot grant staff access. Leave production staff authentication disabled until an identity provider is agreed.
 
 Use GET `/operator/reviews?kind=application` for pending cases. Pass nextCursor as cursor to continue. PUT `/operator/reviews/{id}/claim` before GET `/operator/reviews/{id}`. Use the review ETag for decisions. GET `/operator/reviews/{id}/evidence/{item}` requires the active claim and a separate grant. Set `CUSTIVA_OPERATOR_EVIDENCE=false` to disable private images.
+
+POST `/operator/reviews/{id}/decisions` with the claimed ETag in If-Match and a unique Idempotency-Key. Send an outcome and reason. For fixes_needed include corrections with individual target and reason. Only front, back and commercialRegisterNumber can reopen. Corrections retain queue order and start a 24-hour target on resubmission. Rejections allow one request strictly before 336 elapsed hours. Approval returns the registered categories and a next step for agreement review. No deal privileges follow. Decision delivery is a local stub.
 
 ## Local sign-in
 
@@ -81,6 +83,6 @@ Set `CUSTIVA_MAPS_URL` to an approved Nominatim-compatible base URL with search 
 
 ## Not covered
 
-- A12 and later decisions, contracts and activation.
+- Contracts and activation from A12d onward.
 - A13 Terms screen: the endpoint is inferred from the link on A03.
 - Vouchers/offers: A01c mentions selling offers and scanning them, but no screen shows this.

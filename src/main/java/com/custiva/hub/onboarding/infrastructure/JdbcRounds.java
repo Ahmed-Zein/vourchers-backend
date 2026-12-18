@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.custiva.hub.onboarding.application.Rounds;
+import com.custiva.hub.onboarding.domain.Correction;
 import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.shared.domain.NotFoundException;
 import com.custiva.hub.shared.domain.SellerId;
@@ -58,6 +59,27 @@ class JdbcRounds implements Rounds {
 	private static Instant target(ResultSet rs) throws SQLException {
 		Timestamp value = rs.getTimestamp("target_at");
 		return value == null ? null : value.toInstant();
+	}
+
+	@Override
+	public void finish(UUID id, String key, List<Correction> corrections) {
+		jdbc.sql("update application_round set decision_key=? where attempt=?").params(key, id).update();
+		for (var correction : corrections) {
+			jdbc.sql("insert into application_correction(attempt,target,reason) values (?,?,?)")
+				.params(id, correction.target(), correction.reason()).update();
+		}
+	}
+
+	@Override
+	public List<Correction> corrections(UUID id) {
+		return jdbc.sql("select target,reason,addressed from application_correction where attempt=? order by target")
+			.param(id).query((rs, i) -> new Correction(rs.getString(1), rs.getString(2), rs.getBoolean(3))).list();
+	}
+
+	@Override
+	public void address(UUID id, String target) {
+		jdbc.sql("update application_correction set addressed=true where attempt=? and target=?")
+			.params(id, target).update();
 	}
 
 	@Override

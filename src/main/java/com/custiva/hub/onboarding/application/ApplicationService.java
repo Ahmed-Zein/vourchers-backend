@@ -2,6 +2,12 @@ package com.custiva.hub.onboarding.application;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import java.util.Optional;
 
 import com.custiva.hub.legal.TermsConsent;
@@ -9,6 +15,9 @@ import com.custiva.hub.onboarding.application.EvidenceStore.Reference;
 import com.custiva.hub.onboarding.domain.Application;
 import com.custiva.hub.onboarding.domain.Application.Image;
 import com.custiva.hub.onboarding.domain.Application.Side;
+import com.custiva.hub.onboarding.domain.Correction;
+import com.custiva.hub.onboarding.domain.ShopDetails;
+import com.custiva.hub.onboarding.domain.ReviewHistory;
 import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.SellerOnboardingRepository;
@@ -31,10 +40,12 @@ public class ApplicationService {
 	private final TermsConsent consent;
 	private final ReviewService reviews;
 	private final Rounds rounds;
+	private final ReviewHistory history;
 	private final Clock clock;
 
 	ApplicationService(SellerOnboardingRepository drafts, Optional<EvidenceStore> storage, TermsConsent consent,
-			ReviewService reviews, Rounds rounds, Clock clock) {
+			ReviewService reviews, Rounds rounds, ReviewHistory history, Clock clock) {
+		this.history = history;
 		this.drafts = drafts;
 		this.storage = storage;
 		this.consent = consent;
@@ -43,18 +54,66 @@ public class ApplicationService {
 		this.clock = clock;
 	}
 
-	@Transactional(readOnly = true)
-	public Application current(SellerId seller) {
-		var draft = drafts.find(seller).orElseThrow(ApplicationService::notReady);
-		if (!draft.application().submitted()) {
+	public record State(UUID id, int version, String status, List<String> presentSides, Instant submittedAt,
+			Instant targetAt, String nextAction, List<Correction> corrections, String reason, String rejectionReason,
+			Instant reviewRequestUntil, boolean canRequestReview, List<String> eligibleCategories) {
+	}
+
+	public State current(SellerId seller) {
+		var draft = locked(seller);
+		var app = draft.application();
+		if (!app.submitted()) {
 			draft.requireDocuments();
+			List<String> sides = new ArrayList<>();
+			if (app.front() != null) {
+				sides.add("front");
+			}
+			if (app.back() != null) {
+				sides.add("back");
+			}
+			String action = app.front() == null ? "upload_front" : app.back() == null ? "upload_back" : "confirm";
+			return new State(app.id(), app.version(), "draft", sides, null, null, action, List.of(), null, null,
+					null, false, List.of());
 		}
-		return draft.application();
+		var round = rounds.get(app.attempt());
+		if (app.outcome() == Review.Outcome.PENDING) {
+			return receipt(app.id(), round);
+		}
+		var review = history.current(app.attempt());
+		var fixes = rounds.corrections(app.attempt());
+		var until = Application.deadline(review, round.secondUsed());
+		String action = !fixes.isEmpty() && fixes.stream().allMatch(Correction::addressed)
+				? "resubmit" : app.nextAction();
+		List<String> categories = app.outcome() == Review.Outcome.APPROVED ? switch (draft.shopDetails()) {
+			case ShopDetails.Market m -> m.sectors();
+			case ShopDetails.Education e -> e.subjects();
+			case ShopDetails.Workshop w -> w.fields();
+		} : List.of();
+		return new State(app.id(), app.version(), app.outcome().name().toLowerCase(Locale.ROOT),
+				List.of("front", "back"), app.submittedAt(), null, action, fixes, review.reason(),
+				app.outcome() == Review.Outcome.REJECTED ? review.reason() : null, until,
+				until != null && clock.instant().isBefore(until), categories);
+	}
+
+	private State receipt(UUID id, Rounds.Round round) {
+		return new State(id, round.requestVersion() + 1, "under_review", List.of("front", "back"),
+				round.submittedAt(), round.targetAt(), "check_status", List.of(), null, null, null, false, List.of());
+	}
+
+	private List<Correction> requireSide(SellerOnboarding draft, Side side) {
+		var app = draft.application();
+		if (!app.submitted()) {
+			draft.requireDocuments();
+			return List.of();
+		}
+		var fixes = rounds.corrections(app.attempt());
+		app.requireCorrection(side.name().toLowerCase(Locale.ROOT), fixes);
+		return fixes;
 	}
 
 	public byte[] preview(SellerId seller, Side side) {
 		var draft = locked(seller);
-		draft.requireDocuments();
+		requireSide(draft, side);
 		Image image = draft.application().image(side);
 		if (image == null) {
 			throw new NotFoundException("NOT_FOUND", "Upload this side first.");
@@ -71,9 +130,9 @@ public class ApplicationService {
 		}
 	}
 
-	public Application replace(SellerId seller, Side side, int version, byte[] bytes) {
+	public State replace(SellerId seller, Side side, int version, byte[] bytes) {
 		var draft = locked(seller);
-		draft.requireDocuments();
+		var fixes = requireSide(draft, side);
 		checkVersion(draft.application(), version);
 		EvidenceStore store = storage.orElseThrow(ApplicationService::unavailable);
 		Image old = draft.application().image(side);
@@ -97,7 +156,10 @@ public class ApplicationService {
 					}
 				}
 			});
-			draft.replaceImage(side, new Image(saved.id(), saved.keyVersion()));
+			draft.replaceImage(side, new Image(saved.id(), saved.keyVersion()), fixes);
+			if (draft.application().submitted()) {
+				rounds.address(draft.application().attempt(), side.name().toLowerCase(Locale.ROOT));
+			}
 			drafts.save(draft);
 			return current(seller);
 		}
@@ -106,24 +168,62 @@ public class ApplicationService {
 		}
 	}
 
-	public Application submit(SellerId seller, int version, String key) {
+	public State correctRegister(SellerId seller, int version, String number) {
 		var draft = locked(seller);
-		Application current = draft.application();
-		if (current.submitted()) {
-			if (key.equals(current.submissionKey()) && version == current.version() - 1) {
-				return current;
+		var app = draft.application();
+		checkVersion(app, version);
+		appRequireSubmitted(app);
+		draft.correctRegister(number, rounds.corrections(app.attempt()));
+		rounds.address(app.attempt(), Correction.REGISTER);
+		drafts.save(draft);
+		return current(seller);
+	}
+
+	private static void appRequireSubmitted(Application app) {
+		if (!app.submitted()) {
+			throw notReady();
+		}
+	}
+
+	public State submit(SellerId seller, int version, String key, boolean reconsider) {
+		var draft = locked(seller);
+		var app = draft.application();
+		String operation = reconsider ? "reconsider" : "submit";
+		var existing = rounds.receipt(seller, operation, key);
+		if (existing.isPresent()) {
+			if (version != existing.get().requestVersion()) {
+				throw new ConflictException("KEY_REUSED", "The original request used another version.");
 			}
+			return receipt(app.id(), existing.get());
+		}
+		if (app.outcome() == Review.Outcome.PENDING) {
 			throw new ConflictException("ONBOARDING_LOCKED", "Already submitted. Check application status.");
 		}
-		draft.requireDocuments();
-		checkVersion(current, version);
-		consent.checkConsent(seller, null, null);
-		var now = clock.instant();
-		draft.submit(key, now);
-		rounds.add(seller, new Rounds.Round(current.id(), now, now, null, false, version, null), "submit", key);
+		checkVersion(app, version);
+		Instant now = clock.instant();
+		Rounds.Round next;
+		if (app.submitted()) {
+			var prior = rounds.get(app.attempt());
+			var attempt = UUID.randomUUID();
+			draft.reopen(attempt, key, now, reconsider, history.current(app.attempt()), prior.secondUsed(),
+					rounds.corrections(app.attempt()));
+			next = new Rounds.Round(attempt, reconsider ? now : prior.queuedAt(), now,
+					reconsider ? null : now.plus(Duration.ofHours(24)), reconsider || prior.secondUsed(), version, null);
+		}
+		else {
+			if (reconsider) {
+				throw notReady();
+			}
+			draft.submit(key, now);
+			next = new Rounds.Round(app.id(), now, now, null, false, version, null);
+		}
+		if (!reconsider) {
+			consent.checkConsent(seller, null, null);
+		}
+		rounds.add(seller, next, operation, key);
 		drafts.save(draft);
-		reviews.start(current.id(), seller, Review.Kind.APPLICATION);
-		return current(seller);
+		reviews.start(next.attempt(), seller, Review.Kind.APPLICATION);
+		return receipt(app.id(), next);
 	}
 
 	private SellerOnboarding locked(SellerId seller) {
