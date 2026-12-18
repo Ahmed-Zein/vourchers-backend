@@ -1,9 +1,9 @@
 spring:
   servlet:
     multipart:
-      max-file-size: ${CUSTIVA_ID_IMAGE_LIMIT:5MB}
-      max-request-size: ${CUSTIVA_ID_REQUEST_LIMIT:6MB}
-      file-size-threshold: ${CUSTIVA_ID_REQUEST_LIMIT:6MB}
+      max-file-size: 10MB
+      max-request-size: 11MB
+      file-size-threshold: 11MB
   application:
     name: market-and-educational-hub
   jpa:

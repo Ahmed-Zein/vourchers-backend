@@ -6,13 +6,11 @@ import java.util.UUID;
 
 import com.custiva.hub.onboarding.application.OperatorReviews;
 import com.custiva.hub.onboarding.application.Rounds;
-import com.custiva.hub.onboarding.domain.Application;
 import com.custiva.hub.onboarding.domain.Correction;
 import com.custiva.hub.onboarding.domain.Review;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import com.custiva.hub.shared.domain.InvalidFieldException;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -39,23 +37,25 @@ class OperatorController {
 
 	private final OperatorReviews reviews;
 	private final boolean evidence;
+	private final boolean paperChecks;
 
-	OperatorController(OperatorReviews reviews, @Value("${custiva.operator.evidence:true}") boolean evidence) {
+	OperatorController(OperatorReviews reviews, @Value("${custiva.operator.evidence:true}") boolean evidence,
+			@Value("${custiva.operator.paper-checks:true}") boolean paperChecks) {
+		this.paperChecks = paperChecks;
 		this.reviews = reviews;
 		this.evidence = evidence;
 	}
 
 	private Review.Operator actor(Jwt jwt) {
-		return new Review.Operator(UUID.fromString(jwt.getSubject()), Set.of(Review.Kind.APPLICATION), evidence);
+		Set<Review.Kind> grants = paperChecks ? Set.of(Review.Kind.APPLICATION, Review.Kind.PAPER_SIGNATURE)
+				: Set.of(Review.Kind.APPLICATION);
+		return new Review.Operator(UUID.fromString(jwt.getSubject()), grants, evidence);
 	}
 
 	@GetMapping
 	OperatorReviews.Page queue(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID cursor,
-			@RequestParam(defaultValue = "application") String kind) {
-		if (!kind.equals("application")) {
-			throw new InvalidFieldException("kind", "INVALID", "Only application reviews are available.");
-		}
-		return reviews.queue(actor(jwt), cursor);
+			@RequestParam(required = false) Review.Kind kind) {
+		return reviews.queue(actor(jwt), cursor, kind);
 	}
 
 	@PutMapping("/{id}/claim")
@@ -74,7 +74,7 @@ class OperatorController {
 	record Fix(@NotBlank String target, @NotBlank String reason) {
 	}
 
-	record Verdict(@NotNull Review.Outcome outcome, @NotBlank String reason, List<@NotNull @Valid Fix> corrections) {
+	record Verdict(@NotNull Review.Outcome outcome, @NotBlank String reason, List<@NotNull @Valid Fix> corrections, Integer affectedPage) {
 	}
 
 	@PostMapping("/{id}/decisions")
@@ -85,16 +85,16 @@ class OperatorController {
 		List<Correction> fixes = verdict.corrections() == null ? List.of() : verdict.corrections().stream()
 			.map(f -> new Correction(f.target(), f.reason().strip(), false)).toList();
 		int expected = RequestConditions.version(tag);
-		var receipt = reviews.decide(id, actor(jwt), expected, RequestConditions.requestKey(key), verdict.outcome(), verdict.reason(), fixes);
+		var receipt = reviews.decide(id, actor(jwt), expected, RequestConditions.requestKey(key), verdict.outcome(), verdict.reason(), fixes, verdict.affectedPage());
 		return ResponseEntity.status(HttpStatus.CREATED).eTag("\"" + (expected + 1) + "\"").body(receipt);
 	}
 
 	@GetMapping("/{id}/evidence/{item}")
-	ResponseEntity<byte[]> evidence(@PathVariable UUID id, @PathVariable Application.Side item,
+	ResponseEntity<byte[]> evidence(@PathVariable UUID id, @PathVariable String item,
 			@AuthenticationPrincipal Jwt jwt) {
-		byte[] image = reviews.evidence(id, actor(jwt), item);
+		var file = reviews.evidence(id, actor(jwt), item);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-			.contentType(image[0] == (byte) 0xff ? MediaType.IMAGE_JPEG : MediaType.IMAGE_PNG).body(image);
+			.contentType(MediaType.parseMediaType(file.type())).header("Content-Disposition", "attachment").body(file.bytes());
 	}
 
 }

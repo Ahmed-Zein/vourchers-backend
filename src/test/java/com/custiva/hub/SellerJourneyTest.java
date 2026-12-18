@@ -280,6 +280,109 @@ class SellerJourneyTest {
 		}
 	}
 
+	private static final String PAPER = CONTRACT + "/paper-copy";
+
+	private MvcTestResult attach(String owner, String tag, byte[] bytes) {
+		return mvc.put().uri(PAPER).multipart().file("file", bytes).header("Authorization", "Bearer " + owner)
+			.header("If-Match", tag).exchange();
+	}
+
+	private MvcTestResult sendPaper(String owner, String key, MvcTestResult attached) {
+		String body = ok(attached);
+		String payload = """
+				{"copyId":"%s","agreementVersion":"%s","signedConfirmed":true}"""
+			.formatted((String) JsonPath.read(body, "$.copy.copyId"), (String) JsonPath.read(body, "$.agreementVersion"));
+		return mvc.post().uri(CONTRACT + "/signature-checks").header("Authorization", "Bearer " + owner)
+			.header("If-Match", attached.getResponse().getHeader("ETag")).header("Idempotency-Key", key)
+			.contentType(MediaType.APPLICATION_JSON).content(payload).exchange();
+	}
+
+	private String paperId(String staff) {
+		String queue = ok(call(HttpMethod.GET, QUEUE + "?kind=paper_signature", staff, null));
+		assertThat(queue).contains("paper_signature").doesNotContain("application", "Sarah");
+		return JsonPath.read(queue, "$.data[0].id");
+	}
+
+	private String paperReturn(String owner, String staff) throws Exception {
+		var copy = attach(owner, "\"0\"", image("png"));
+		var pending = sendPaper(owner, "paper", copy);
+		String receipt = ok(pending, 201);
+		assertThat(ok(sendPaper(owner, "paper", copy), 201)).isEqualTo(receipt);
+		assertThat(java.time.Instant.parse(JsonPath.read(receipt, "$.targetAt")))
+			.isEqualTo(clock.instant().plus(Duration.ofHours(24)));
+		String tag = pending.getResponse().getHeader("ETag");
+		assertThat(attach(owner, tag, image("jpeg"))).hasStatus(409);
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE)).hasStatus(409);
+		assertThat(mvc.delete().uri(PAPER).header("Authorization", "Bearer " + owner)
+			.header("If-Match", tag)).hasStatus(409);
+		clock.advance(Duration.ofHours(25));
+		var home = ok(call(HttpMethod.GET, "/v1/seller/home", owner, null));
+		assertThat(home).contains("pending_check", "check_signature").doesNotContain("create_offer", "publish", "redeem_deal");
+		assertThat((Boolean) JsonPath.read(home, "$.active")).isFalse();
+		String id = paperId(staff);
+		String path = QUEUE + "/" + id;
+		assertThat(call(HttpMethod.GET, path + "/evidence/paper_copy", staff, null)).hasStatus(403);
+		String claimed = claim(staff, id);
+		assertThat(ok(call(HttpMethod.GET, path, staff, null))).contains("copyId", "image/png");
+		assertThat(call(HttpMethod.GET, path + "/evidence/paper_copy", staff, null)).hasStatusOk().body()
+			.isEqualTo(image("png"));
+		String body = """
+				{"outcome":"copy_rejected","reason":"Missing signature","affectedPage":1}""";
+		assertThat(decision(staff, id, claimed, "wrong-page", body.replace(":1", ":2"))).hasStatus(422);
+		String first = ok(decision(staff, id, claimed, "return", body), 201);
+		assertThat(ok(decision(staff, id, claimed, "return", body), 201)).isEqualTo(first);
+		assertThat(call(HttpMethod.GET, path + "/evidence/paper_copy", staff, null)).hasStatus(403);
+		assertThat(ok(call(HttpMethod.GET, APP, owner, null))).contains("approved");
+		var returned = call(HttpMethod.GET, CONTRACT, owner, null);
+		assertThat(ok(returned)).contains("Missing signature", "copy_rejected");
+		return returned.getResponse().getHeader("ETag");
+	}
+
+	@Test
+	void returnedPaperMaySwitchToDigital() throws Exception {
+		String owner = approved();
+		String tag = paperReturn(owner, operatorToken());
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE)).hasStatus(201)
+			.bodyJson().extractingPath("$.active").isEqualTo(true);
+	}
+
+	@Test
+	void aReplacementNeedsItsOwnConfirmationAndReview() throws Exception {
+		String owner = approved();
+		String staff = operatorToken();
+		String tag = paperReturn(owner, staff);
+		var attachment = attach(owner, tag, image("jpeg"));
+		assertThat(ok(attachment)).contains("copy_attached");
+		var sent = sendPaper(owner, "replacement", attachment);
+		assertThat(sent).hasStatus(201).bodyJson().extractingPath("$.active").isEqualTo(false);
+		String id = paperId(staff);
+		String claimed = claim(staff, id);
+		assertThat(decision(staff, id, claimed, "wrong", REJECT)).hasStatus(409);
+		ok(decision(staff, id, claimed, "accept", "{\"outcome\":\"signed\",\"reason\":\"All pages checked\"}"), 201);
+		assertThat(call(HttpMethod.GET, "/v1/seller/home", owner, null)).hasStatusOk()
+			.bodyJson().extractingPath("$.active").isEqualTo(true);
+		assertThat(ok(call(HttpMethod.GET, CONTRACT, owner, null))).contains("signed", "paper", "Sarah Ahmed");
+		assertThat(call(HttpMethod.GET, CONTRACT + "/document", owner, null)).hasContentType(MediaType.IMAGE_JPEG)
+			.body().isEqualTo(image("jpeg"));
+	}
+
+	@Test
+	void validateAndRemoveOnlyUnsentAttachments() throws Exception {
+		String owner = approved();
+		assertThat(attach(owner, "\"0\"", "%PDF-invalid".getBytes())).hasStatus(415);
+		assertThat(attach(owner, "\"0\"", new byte[10_000_001])).hasStatus(413);
+		byte[] printable = call(HttpMethod.GET, CONTRACT + "/document", owner, null).getResponse().getContentAsByteArray();
+		var first = attach(owner, "\"0\"", printable);
+		assertThat(first).hasStatusOk().bodyJson().extractingPath("$.copy.pages").isEqualTo(1);
+		var second = attach(owner, first.getResponse().getHeader("ETag"), image("png"));
+		assertThat(second).hasStatusOk();
+		assertThat(sendPaper(owner, "stale", first)).hasStatus(412);
+		assertThat(mvc.delete().uri(PAPER).header("Authorization", "Bearer " + owner)
+			.header("If-Match", second.getResponse().getHeader("ETag"))).hasStatus(204);
+		assertThat(call(HttpMethod.GET, CONTRACT, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.status").isEqualTo("ready");
+	}
+
 	private static final String APP = "/v1/seller/application";
 
 	@Test

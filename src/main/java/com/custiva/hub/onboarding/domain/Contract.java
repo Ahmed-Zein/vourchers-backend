@@ -7,7 +7,7 @@ import java.util.UUID;
 import com.custiva.hub.shared.domain.ConflictException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
 
-public record Contract(int version, Text text, String agreementVersion, Discount discount, Receipt receipt) {
+public record Contract(int version, Text text, String agreementVersion, Discount discount, Receipt receipt, Paper paper) {
 
 	public enum Option {
 		PERMANENT, FIXED, COMBINED
@@ -41,11 +41,20 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 	}
 
 	public static Contract ready(Text text) {
-		return new Contract(0, text, text.version() + "-0", null, null);
+		return new Contract(0, text, text.version() + "-0", null, null, null);
 	}
 
 	public String status() {
-		return receipt == null ? "ready" : "signed";
+		if (receipt != null) {
+			return "signed";
+		}
+		if (paper == null) {
+			return "ready";
+		}
+		if (paper.pending()) {
+			return "pending_check";
+		}
+		return paper.returnReason() != null ? "copy_rejected" : "copy_attached";
 	}
 
 	public boolean active(boolean consentCurrent) {
@@ -56,7 +65,13 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 		if (!consentCurrent) {
 			return "renew_consent";
 		}
-		return receipt == null ? "review_agreement" : "home";
+		return switch (status()) {
+			case "signed" -> "home";
+			case "pending_check" -> "check_signature";
+			case "copy_attached" -> "send_copy";
+			case "copy_rejected" -> "replace_copy";
+			default -> "review_agreement";
+		};
 	}
 
 	public Contract select(Discount choice) {
@@ -64,14 +79,14 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 		if (choice.equals(discount)) {
 			return this;
 		}
-		return new Contract(version + 1, text, text.version() + "-" + (version + 1), choice, null);
+		return new Contract(version + 1, text, text.version() + "-" + (version + 1), choice, null, null);
 	}
 
 	public Contract sign(Signature input, Instant now) {
 		requireReady();
 		validate(input);
 		Receipt signed = new Receipt(UUID.randomUUID(), input.fullName().strip(), now, "digital", agreementVersion);
-		return new Contract(version + 1, text, agreementVersion, discount, signed);
+		return new Contract(version + 1, text, agreementVersion, discount, signed, null);
 	}
 
 	public void validate(Signature input) {
@@ -88,9 +103,50 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 		}
 	}
 
+	public void requireUpload() {
+		if (receipt != null || (paper != null && paper.pending())) {
+			throw locked();
+		}
+	}
+
+	public Contract attach(Paper replacement) {
+		requireUpload();
+		if (replacement == null && !"copy_attached".equals(status())) {
+			throw locked();
+		}
+		return new Contract(version + 1, text, agreementVersion, discount, null, replacement);
+	}
+
+	public Contract send(Paper.Confirmation input, Instant now) {
+		if (!"copy_attached".equals(status()) || !paper.copy().copyId().equals(input.copyId())
+				|| !agreementVersion.equals(input.agreementVersion())) {
+			throw new ConflictException("COPY_CHANGED", "Review the current attachment and agreement.");
+		}
+		if (!input.signedConfirmed()) {
+			throw invalid("signedConfirmed");
+		}
+		return new Contract(version + 1, text, agreementVersion, discount, null, paper.submit(now));
+	}
+
+	public Contract checked(Review decision, Integer page) {
+		if (paper == null || receipt != null) {
+			throw locked();
+		}
+		Paper checked = paper.checked(decision, page);
+		Receipt signed = decision.outcome() == Review.Outcome.SIGNED
+				? new Receipt(UUID.randomUUID(), checked.copy().uploader(), decision.at(), "paper", agreementVersion)
+				: null;
+		return new Contract(version + 1, text, agreementVersion, discount, signed, checked);
+	}
+
+	private static ConflictException locked() {
+		return new ConflictException("CONTRACT_LOCKED", "This action is unavailable for the current contract.");
+	}
+
 	private void requireReady() {
-		if (receipt != null) {
-			throw new ConflictException("CONTRACT_LOCKED", "This agreement is already signed.");
+		requireUpload();
+		if (paper != null && paper.returnReason() == null) {
+			throw locked();
 		}
 	}
 

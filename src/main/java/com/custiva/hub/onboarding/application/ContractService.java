@@ -10,6 +10,7 @@ import com.custiva.hub.legal.TermsConsent;
 import com.custiva.hub.onboarding.domain.Contract;
 import com.custiva.hub.onboarding.domain.Contracts;
 import com.custiva.hub.onboarding.domain.Review;
+import com.custiva.hub.onboarding.domain.Paper;
 import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.SellerOnboardingRepository;
 import com.custiva.hub.shared.domain.ConflictException;
@@ -28,11 +29,18 @@ public class ContractService {
 	private final Contracts contracts;
 	private final TermsConsent consent;
 	private final Clock clock;
+	private final EvidenceFiles files;
+	private final Rounds rounds;
+	private final ReviewService reviews;
 	private final String supportNumber;
 
 	ContractService(SellerOnboardingRepository sellers, Contracts contracts, TermsConsent consent, Clock clock,
+			EvidenceFiles files, Rounds rounds, ReviewService reviews,
 			@Value("${custiva.support.whatsapp:}") String supportNumber) {
 		this.sellers = sellers;
+		this.files = files;
+		this.rounds = rounds;
+		this.reviews = reviews;
 		this.contracts = contracts;
 		this.consent = consent;
 		this.clock = clock;
@@ -120,6 +128,64 @@ public class ContractService {
 		var signed = version(seller, expected).sign(input, clock.instant());
 		contracts.append(seller, signed, "digital", key);
 		return view(draft, signed);
+	}
+
+	public record Upload(String name, String type, byte[] bytes, int pages) {
+	}
+
+	public View attach(SellerId seller, int expected, Upload upload) {
+		var draft = approved(seller);
+		var current = version(seller, expected);
+		current.requireUpload();
+		var previous = current.paper();
+		var file = files.replace(previous == null ? null : previous.file(), upload.bytes());
+		var person = draft.personalDetails();
+		var paper = Paper.attach(upload.name(), upload.type(), upload.bytes().length, upload.pages(),
+				clock.instant(), person.firstName() + " " + person.lastName(), file);
+		var updated = current.attach(paper);
+		contracts.append(seller, updated, "attach", null);
+		return view(draft, updated);
+	}
+
+	public void remove(SellerId seller, int expected) {
+		approved(seller);
+		var current = version(seller, expected);
+		var updated = current.attach(null);
+		files.replace(current.paper().file(), null);
+		contracts.append(seller, updated, "remove", null);
+	}
+
+	public View send(SellerId seller, int expected, String key, Paper.Confirmation input) {
+		var draft = approved(seller);
+		var prior = contracts.replay(seller, "paper", key);
+		if (prior.isPresent()) {
+			var sent = prior.get();
+			if (sent.version() != expected + 1 || !sent.paper().copy().copyId().equals(input.copyId())
+					|| !sent.agreementVersion().equals(input.agreementVersion()) || !input.signedConfirmed()) {
+				throw new ConflictException("KEY_REUSED", "The original paper submission was different.");
+			}
+			return view(draft, sent);
+		}
+		consent.checkConsent(seller, null, null);
+		var now = clock.instant();
+		var sent = version(seller, expected).send(input, now);
+		var paper = sent.paper();
+		contracts.append(seller, sent, "paper", key);
+		rounds.add(seller, new Rounds.Round(paper.checkId(), now, now, paper.targetAt(), false, expected, null),
+				"paper", key);
+		reviews.start(paper.checkId(), seller, Review.Kind.PAPER_SIGNATURE);
+		return view(draft, sent);
+	}
+
+	public record Document(String type, byte[] bytes) {
+	}
+
+	public Document signedPaper(SellerId seller) {
+		var contract = current(seller).contract();
+		if (contract.receipt() == null || contract.paper() == null) {
+			throw new ConflictException("NO_SIGNED_COPY", "A signed paper copy is unavailable.");
+		}
+		return new Document(contract.paper().copy().mediaType(), files.read(contract.paper().file()));
 	}
 
 	@Transactional(readOnly = true)

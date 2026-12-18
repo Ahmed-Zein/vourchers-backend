@@ -34,7 +34,7 @@ public interface Rounds {
 
 	void address(UUID id, String target);
 
-	List<Item> pending(UUID after);
+	List<Item> pending(UUID after, Review.Kind kind);
 
 	List<Decision> history(SellerId seller);
 

@@ -1,10 +1,13 @@
 package com.custiva.hub.onboarding.web;
 
+import java.time.Instant;
 import java.util.List;
 
 import com.custiva.hub.legal.LegalDocument;
 import com.custiva.hub.onboarding.application.ContractService;
 import com.custiva.hub.onboarding.domain.Contract;
+import com.custiva.hub.onboarding.domain.Paper;
+import com.custiva.hub.shared.web.Problems;
 import com.custiva.hub.shared.domain.SellerId;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -12,6 +15,11 @@ import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -40,7 +48,8 @@ class ContractController {
 	record State(int version, String status, String agreementVersion, String agreement, String refundVersion,
 			String refundAnnex, String offersVersion, String offersAnnex, List<Contract.Option> discountOptions,
 			Contract.Discount discount, boolean consentCurrent, boolean active, String nextAction,
-			Contract.Receipt receipt, ContractService.Support support) {
+			Contract.Receipt receipt, ContractService.Support support, Paper.Copy copy, Instant submittedAt,
+			Instant targetAt, Instant checkedAt, String returnReason, Integer affectedPage, String instructions) {
 	}
 
 	@PutMapping("/consents/{type}")
@@ -74,9 +83,41 @@ class ContractController {
 				signature), HttpStatus.CREATED);
 	}
 
+	@PutMapping(path = "/contract/paper-copy", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	ResponseEntity<State> attach(@AuthenticationPrincipal Jwt jwt,
+			@RequestHeader(name = "If-Match", required = false) String tag,
+			@RequestPart(name = "file", required = false) MultipartFile file) throws java.io.IOException {
+		return response(contracts.attach(owner(jwt), RequestConditions.version(tag), PaperUpload.read(file)), HttpStatus.OK);
+	}
+
+	@ExceptionHandler(IdImageValidator.ImageError.class)
+	ProblemDetail invalidPaper(IdImageValidator.ImageError error) {
+		return Problems.of(error.status, error.status.name(), error.getMessage());
+	}
+
+	@DeleteMapping("/contract/paper-copy")
+	ResponseEntity<Void> remove(@AuthenticationPrincipal Jwt jwt,
+			@RequestHeader(name = "If-Match", required = false) String tag) {
+		contracts.remove(owner(jwt), RequestConditions.version(tag));
+		return ResponseEntity.noContent().build();
+	}
+
+	@PostMapping("/contract/signature-checks")
+	ResponseEntity<State> check(@AuthenticationPrincipal Jwt jwt, @RequestBody Paper.Confirmation input,
+			@RequestHeader(name = "If-Match", required = false) String tag,
+			@RequestHeader(name = "Idempotency-Key", required = false) String key) {
+		return response(contracts.send(owner(jwt), RequestConditions.version(tag), RequestConditions.requestKey(key),
+				input), HttpStatus.CREATED);
+	}
+
 	@GetMapping("/contract/document")
 	ResponseEntity<byte[]> download(@AuthenticationPrincipal Jwt jwt) throws java.io.IOException {
 		var contract = contracts.current(owner(jwt)).contract();
+		if (contract.receipt() != null && contract.paper() != null) {
+			var file = contracts.signedPaper(owner(jwt));
+			return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(file.type()))
+				.header("Content-Disposition", "attachment").body(file.bytes());
+		}
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
 			.header("Content-Disposition", "attachment; filename=agreement.pdf").body(AgreementPdf.render(contract));
 	}
@@ -88,10 +129,15 @@ class ContractController {
 	private static ResponseEntity<State> response(ContractService.View view, HttpStatus status) {
 		Contract c = view.contract();
 		var text = c.text();
+		var paper = c.paper();
 		var state = new State(c.version(), c.status(), c.agreementVersion(), text.agreement(), text.refundVersion(),
 				text.refundAnnex(), text.offersVersion(), text.offersAnnex(), List.of(Contract.Option.values()),
 				c.discount(), view.consentCurrent(), c.active(view.consentCurrent()), c.nextAction(view.consentCurrent()),
-				c.receipt(), view.support());
+				c.receipt(), view.support(), paper == null ? null : paper.copy(),
+				paper == null ? null : paper.submittedAt(), paper == null ? null : paper.targetAt(),
+				paper == null ? null : paper.checkedAt(), paper == null ? null : paper.returnReason(),
+				paper == null ? null : paper.affectedPage(),
+				"Print the agreement, sign every page in blue ink, upload a readable copy and deliver the original.");
 		return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
 			.eTag("\"" + c.version() + "\"").body(state);
 	}

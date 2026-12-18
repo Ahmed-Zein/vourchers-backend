@@ -1,6 +1,5 @@
 package com.custiva.hub.onboarding.application;
 
-import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -8,10 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.Optional;
 
 import com.custiva.hub.legal.TermsConsent;
-import com.custiva.hub.onboarding.application.EvidenceStore.Reference;
 import com.custiva.hub.onboarding.domain.Application;
 import com.custiva.hub.onboarding.domain.Application.Image;
 import com.custiva.hub.onboarding.domain.Application.Side;
@@ -24,30 +21,27 @@ import com.custiva.hub.onboarding.domain.SellerOnboardingRepository;
 import com.custiva.hub.shared.domain.ConflictException;
 import com.custiva.hub.shared.domain.NotFoundException;
 import com.custiva.hub.shared.domain.SellerId;
-import com.custiva.hub.shared.domain.UnavailableException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @Transactional
 public class ApplicationService {
 
 	private final SellerOnboardingRepository drafts;
-	private final Optional<EvidenceStore> storage;
+	private final EvidenceFiles files;
 	private final TermsConsent consent;
 	private final ReviewService reviews;
 	private final Rounds rounds;
 	private final ReviewHistory history;
 	private final Clock clock;
 
-	ApplicationService(SellerOnboardingRepository drafts, Optional<EvidenceStore> storage, TermsConsent consent,
+	ApplicationService(SellerOnboardingRepository drafts, EvidenceFiles files, TermsConsent consent,
 			ReviewService reviews, Rounds rounds, ReviewHistory history, Clock clock) {
 		this.history = history;
 		this.drafts = drafts;
-		this.storage = storage;
+		this.files = files;
 		this.consent = consent;
 		this.reviews = reviews;
 		this.rounds = rounds;
@@ -118,54 +112,20 @@ public class ApplicationService {
 		if (image == null) {
 			throw new NotFoundException("NOT_FOUND", "Upload this side first.");
 		}
-		return read(image);
-	}
-
-	byte[] read(Image image) {
-		try {
-			return storage.orElseThrow(ApplicationService::unavailable).read(reference(image));
-		}
-		catch (IOException failure) {
-			throw unavailable();
-		}
+		return files.read(image);
 	}
 
 	public State replace(SellerId seller, Side side, int version, byte[] bytes) {
 		var draft = locked(seller);
 		var fixes = requireSide(draft, side);
 		checkVersion(draft.application(), version);
-		EvidenceStore store = storage.orElseThrow(ApplicationService::unavailable);
-		Image old = draft.application().image(side);
-		try {
-			Reference saved = store.save(bytes);
-			// A rollback must preserve the old image. Never delete either file on an unknown outcome.
-			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-				@Override
-				public void afterCompletion(int result) {
-					try {
-						if (result == STATUS_COMMITTED && old != null) {
-							store.delete(reference(old));
-						}
-						else if (result == STATUS_ROLLED_BACK) {
-							store.delete(saved);
-						}
-					}
-					catch (IOException ex) {
-						System.getLogger(ApplicationService.class.getName())
-							.log(System.Logger.Level.WARNING, "Encrypted image cleanup failed");
-					}
-				}
-			});
-			draft.replaceImage(side, new Image(saved.id(), saved.keyVersion()), fixes);
-			if (draft.application().submitted()) {
-				rounds.address(draft.application().attempt(), side.name().toLowerCase(Locale.ROOT));
-			}
-			drafts.save(draft);
-			return current(seller);
+		Image saved = files.replace(draft.application().image(side), bytes);
+		draft.replaceImage(side, saved, fixes);
+		if (draft.application().submitted()) {
+			rounds.address(draft.application().attempt(), side.name().toLowerCase(Locale.ROOT));
 		}
-		catch (IOException failure) {
-			throw unavailable();
-		}
+		drafts.save(draft);
+		return current(seller);
 	}
 
 	public State correctRegister(SellerId seller, int version, String number) {
@@ -226,10 +186,6 @@ public class ApplicationService {
 		return drafts.lock(seller).orElseThrow(ApplicationService::notReady);
 	}
 
-	private static Reference reference(Image image) {
-		return new Reference(image.id(), image.keyVersion());
-	}
-
 	public static class StaleVersion extends RuntimeException {
 	}
 
@@ -241,10 +197,6 @@ public class ApplicationService {
 
 	private static ConflictException notReady() {
 		return new ConflictException("STEP_NOT_AVAILABLE", "Finish registration details first.");
-	}
-
-	private static UnavailableException unavailable() {
-		return new UnavailableException("STORAGE_UNAVAILABLE", "Image storage is unavailable. Retry later.");
 	}
 
 }

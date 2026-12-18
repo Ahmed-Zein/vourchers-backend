@@ -1,6 +1,6 @@
 # Seller onboarding API contracts
 
-The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 registration screenshots and the Batch 01 ID submission flow through A12c. This copy is the source of truth; `ContractTest` fails when the code and the contract list different endpoints.
+The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 registration screenshots and Batch 01 through signing and activation. This copy is the source of truth; `ContractTest` fails when the code and the contract list different endpoints.
 
 ## Screen map
 
@@ -26,6 +26,7 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 r
 | A11, A12a–c, A14a/d/e | Application result | `GET /seller/application` returns progress and decisions. Correct a flagged number with PATCH on that path. Replace flagged images with PUT, then reuse submissions. POST `/seller/application/review-requests` for reconsideration. |
 | A12a, A13 | Consent and plan | PUT `/seller/consents/{type}`, optional PUT `/seller/contract/discount-selection` |
 | A12d–f | Agreement and receipt | GET `/seller/contract`, GET `/seller/contract/document`, POST `/seller/contract/signatures` |
+| A12g–j | Paper signing | PUT or DELETE `/seller/contract/paper-copy`, POST `/seller/contract/signature-checks`. Review with the Operator queue |
 | A14a–e, A15 | Home and optional support | GET `/seller/home` |
 
 Review ownership comes from the submitted record. Only a designated Operator with the relevant grant and claim may decide or read submitted evidence. The seller sees the saved result without internal reviewer details. A returned paper copy leaves the application verdict intact.
@@ -88,6 +89,8 @@ Set `CUSTIVA_MAPS_URL` to an approved Nominatim-compatible base URL with search 
 Use the approved seller’s bearer token. Read the contract and pass its quoted ETag in If-Match for edits. Missing or stale headers return 428 or 412. A changed discount updates the agreement version. The first two options take a percentage above 0 through 100 pending confirmation. The combined option takes no rate. Pricing and renewal rules remain open.
 
 For digital signing submit the full name, agreementVersion, refundVersion, offersVersion and agreed=true with a new Idempotency-Key. An identical retry returns the original receipt. The name is a declaration. The demo binds it to the authenticated seller and time. No automated ID matching or email delivery. A signed seller needs current terms and privacy for activation. Home grants no deal operations. Set CUSTIVA_SUPPORT_WHATSAPP only after confirming A15.
+
+Upload a signed PDF, JPEG or PNG (10 MB maximum) as multipart file. Confirm the returned copyId and agreementVersion with signedConfirmed=true. The attachment stays fixed until review. A 24-hour target is informational. Filter the review queue by kind=paper_signature or omit kind to list both types. Claim the check and fetch evidence/paper_copy. Decisions accept signed or copy_rejected with a reason and optional affectedPage for rejection. A returned seller can sign digitally or replace the copy. Physical delivery does not gate activation. The document endpoint returns the accepted upload after paper approval.
 
 ## Not covered
 

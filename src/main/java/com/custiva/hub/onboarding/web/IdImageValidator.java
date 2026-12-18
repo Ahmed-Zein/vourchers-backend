@@ -19,7 +19,7 @@ class IdImageValidator {
 
 	private final long limit;
 
-	IdImageValidator(@Value("${spring.servlet.multipart.max-file-size}") DataSize limit) {
+	IdImageValidator(@Value("${CUSTIVA_ID_IMAGE_LIMIT:5MB}") DataSize limit) {
 		this.limit = limit.toBytes();
 	}
 
@@ -32,6 +32,10 @@ class IdImageValidator {
 			throw oversized();
 		}
 		byte[] bytes = file.getBytes();
+		return validate(bytes);
+	}
+
+	static byte[] validate(byte[] bytes) {
 		try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
 			var readers = ImageIO.getImageReaders(input);
 			if (!readers.hasNext()) {

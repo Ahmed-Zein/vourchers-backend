@@ -895,7 +895,7 @@ paths:
       tags: [Onboarding]
       operationId: correctRegister
       summary: Correct a flagged commercial register number
-      x-screens: [A11, A12a, A12b, A12c]
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -993,8 +993,8 @@ paths:
     get:
       tags: [Reviews]
       operationId: listReviews
-      summary: List pending applications in queue order
-      x-screens: [A11, A12a, A12b, A12c]
+      summary: List pending applications and signature checks in queue order
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       parameters:
         - $ref: '#/components/parameters/ReviewKind'
         - $ref: '#/components/parameters/Cursor'
@@ -1013,7 +1013,7 @@ paths:
       tags: [Reviews]
       operationId: claimReview
       summary: Claim one pending application or resume your claim
-      x-screens: [A11, A12a, A12b, A12c]
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       parameters:
         - $ref: '#/components/parameters/ReviewId'
       responses:
@@ -1036,7 +1036,7 @@ paths:
       tags: [Reviews]
       operationId: getReview
       summary: Read submitted details and prior decisions for your claimed case
-      x-screens: [A11, A12a, A12b, A12c]
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       parameters:
         - $ref: '#/components/parameters/ReviewId'
       responses:
@@ -1058,15 +1058,16 @@ paths:
     get:
       tags: [Reviews]
       operationId: readEvidence
-      summary: Read a submitted image with explicit permission and a current claim
-      x-screens: [A11, A12a, A12b, A12c]
+      summary: Read the claimed ID side or paper copy with evidence permission
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       parameters:
         - $ref: '#/components/parameters/ReviewId'
         - $ref: '#/components/parameters/EvidenceItem'
       responses:
         '200':
-          description: Private ID image. Do not cache.
+          description: Private evidence. Do not cache.
           content:
+            application/pdf: {}
             image/jpeg: {}
             image/png: {}
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1081,7 +1082,7 @@ paths:
       tags: [Reviews]
       operationId: decideApplication
       summary: Decide the claimed version once
-      x-screens: [A11, A12a, A12b, A12c]
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       description: Use the review ETag. Send each correction target once with an individual reason. Repeat the key and body for a retry.
       parameters:
         - $ref: '#/components/parameters/ReviewId'
@@ -1114,7 +1115,7 @@ paths:
       tags: [Onboarding]
       operationId: requestSecondReview
       summary: Request one reconsideration before the 336-hour cutoff
-      x-screens: [A11, A12a, A12b, A12c]
+      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       description: Replay with the original key and application ETag. A second rejection never restarts the deadline.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -1263,6 +1264,90 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /seller/contract/paper-copy:
+    put:
+      tags: [Signing]
+      operationId: attachContract
+      summary: Attach or replace a paper copy
+      x-screens: [A12g, A12h, A12j]
+      description: PDF, JPEG or PNG up to 10 MB. This does not start a review.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '413': { description: Paper copy exceeds the size limit }
+        '415': { description: Unsupported or unreadable file }
+        '200':
+          description: Attach or replace a paper copy
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+    delete:
+      tags: [Signing]
+      operationId: removeContract
+      summary: Remove an unsent copy
+      x-screens: [A12h]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Removed the draft attachment. Reload the contract before editing.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/contract/signature-checks:
+    post:
+      tags: [Signing]
+      operationId: submitSignatureCheck
+      summary: Confirm and submit the attached copy for review
+      x-screens: [A12h, A12i, A12j]
+      description: Use the copy ID and agreement version returned on upload. While pending the file and signing method are fixed. Repeat the same key, ETag and body to replay the receipt.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckRequest' }
+      responses:
+        '201':
+          description: Confirm and submit the attached copy for review
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
@@ -1286,7 +1371,7 @@ components:
     ReviewKind:
       name: kind
       in: query
-      schema: { type: string, enum: [application] }
+      schema: { type: string, enum: [application, paper_signature] }
     Cursor:
       name: cursor
       in: query
@@ -1295,7 +1380,7 @@ components:
       name: item
       in: path
       required: true
-      schema: { type: string, enum: [front, back] }
+      schema: { type: string, enum: [front, back, paper_copy] }
     IdSide:
       name: side
       in: path
@@ -1697,7 +1782,7 @@ components:
       required: [id, kind, version, queuedAt, targetAt, claimed]
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, const: application }
+        kind: { type: string, enum: [application, paper_signature] }
         version: { type: integer }
         queuedAt: { type: string, format: date-time }
         targetAt: { type: [string, 'null'], format: date-time }
@@ -1706,6 +1791,7 @@ components:
       type: object
       required: [review, registration, history]
       properties:
+        copy: { $ref: '#/components/schemas/PaperCopy' }
         review: { $ref: '#/components/schemas/QueueItem' }
         registration: { $ref: '#/components/schemas/Onboarding' }
         history:
@@ -1734,7 +1820,8 @@ components:
       type: object
       required: [outcome, reason]
       properties:
-        outcome: { type: string, enum: [approved, fixes_needed, rejected] }
+        outcome: { type: string, enum: [approved, fixes_needed, rejected, signed, copy_rejected] }
+        affectedPage: { type: [integer, 'null'], minimum: 1, description: Optional page on a returned paper copy }
         reason: { type: string, minLength: 1 }
         corrections:
           type: array
@@ -1816,7 +1903,14 @@ components:
       required: [version, status, agreementVersion, agreement, refundVersion, refundAnnex, offersVersion, offersAnnex, discountOptions, consentCurrent, active, nextAction]
       properties:
         version: { type: integer }
-        status: { type: string, enum: [ready, signed] }
+        status: { type: string, enum: [ready, copy_attached, pending_check, copy_rejected, signed] }
+        copy: { $ref: '#/components/schemas/PaperCopy' }
+        instructions: { type: string }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        targetAt: { type: [string, 'null'], format: date-time }
+        checkedAt: { type: [string, 'null'], format: date-time }
+        returnReason: { type: [string, 'null'] }
+        affectedPage: { type: [integer, 'null'] }
         agreementVersion: { type: string }
         agreement: { type: string }
         refundVersion: { type: string }
@@ -1857,6 +1951,24 @@ components:
             soldThisWeek: { type: [integer, 'null'] }
             dueEgp: { type: [number, 'null'] }
         support: { $ref: '#/components/schemas/Support' }
+    CheckRequest:
+      type: object
+      required: [agreementVersion, copyId, signedConfirmed]
+      properties:
+        agreementVersion: { type: string }
+        copyId: { type: string, format: uuid }
+        signedConfirmed: { type: boolean, const: true }
+      example: { agreementVersion: local-draft-0, copyId: 50ed9972-08ef-4938-b30d-706cf4152c14, signedConfirmed: true }
+    PaperCopy:
+      type: [object, 'null']
+      properties:
+        copyId: { type: string, format: uuid }
+        filename: { type: string }
+        mediaType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        size: { type: integer }
+        pages: { type: integer, minimum: 1 }
+        uploadedAt: { type: string, format: date-time }
+        uploader: { type: string }
     Problem:
       type: object
       description: RFC 9457 problem details plus a stable `code`

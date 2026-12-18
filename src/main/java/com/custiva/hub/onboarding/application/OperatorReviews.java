@@ -8,6 +8,10 @@ import java.util.UUID;
 import com.custiva.hub.onboarding.OnboardingView;
 import com.custiva.hub.onboarding.domain.Application;
 import com.custiva.hub.onboarding.domain.Correction;
+import com.custiva.hub.onboarding.domain.Contract;
+import com.custiva.hub.onboarding.domain.Contracts;
+import com.custiva.hub.onboarding.domain.Paper;
+import com.custiva.hub.shared.domain.InvalidFieldException;
 import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.Review.Operator;
 import com.custiva.hub.onboarding.domain.ReviewHistory;
@@ -29,29 +33,32 @@ public class OperatorReviews {
 	private final ApplicationEventPublisher events;
 	private final Rounds rounds;
 	private final SellerOnboardingRepository sellers;
-	private final ApplicationService applications;
+	private final Contracts contracts;
+	private final EvidenceFiles files;
 
 	OperatorReviews(ReviewHistory history, Rounds rounds, SellerOnboardingRepository sellers,
-			ApplicationService applications, Clock clock, ApplicationEventPublisher events) {
+			Contracts contracts, EvidenceFiles files, Clock clock, ApplicationEventPublisher events) {
 		this.events = events;
 		this.clock = clock;
 		this.history = history;
 		this.rounds = rounds;
 		this.sellers = sellers;
-		this.applications = applications;
+		this.contracts = contracts;
+		this.files = files;
 	}
 
 	public record Page(List<Rounds.Item> data, UUID nextCursor) {
 	}
 
-	public record Details(Rounds.Item review, OnboardingView registration, List<Rounds.Decision> history) {
+	public record Details(Rounds.Item review, OnboardingView registration, List<Rounds.Decision> history, Paper.Copy copy) {
 	}
 
-	public Page queue(Operator actor, UUID cursor) {
-		if (!actor.decisions().contains(Review.Kind.APPLICATION)) {
+	public Page queue(Operator actor, UUID cursor, Review.Kind kind) {
+		if (actor.decisions().isEmpty() || (kind != null && !actor.decisions().contains(kind))) {
 			throw new ForbiddenException();
 		}
-		var items = rounds.pending(cursor);
+		var filter = kind == null && actor.decisions().size() == 1 ? actor.decisions().iterator().next() : kind;
+		var items = rounds.pending(cursor, filter);
 		return items.size() > 25 ? new Page(items.subList(0, 25), items.get(24).id()) : new Page(items, null);
 	}
 
@@ -74,30 +81,54 @@ public class OperatorReviews {
 		var draft = lock(id);
 		var review = history.current(id);
 		review.requireClaim(actor);
-		return new Details(item(review), OnboardingViews.of(draft), rounds.history(review.owner()));
+		var copy = review.kind() == Review.Kind.PAPER_SIGNATURE ? contracts.current(review.owner()).paper().copy() : null;
+		return new Details(item(review), OnboardingViews.of(draft), rounds.history(review.owner()), copy);
 	}
 
-	public byte[] evidence(UUID id, Operator actor, Application.Side side) {
+	public ContractService.Document evidence(UUID id, Operator actor, String item) {
 		var draft = lock(id);
-		history.current(id).requireEvidenceAccess(actor);
-		byte[] result = applications.read(draft.application().image(side));
+		var review = history.current(id);
+		review.requireEvidenceAccess(actor);
+		ContractService.Document result;
+		if ("paper_copy".equals(item) && review.kind() == Review.Kind.PAPER_SIGNATURE) {
+			var paper = contracts.current(review.owner()).paper();
+			result = new ContractService.Document(paper.copy().mediaType(), files.read(paper.file()));
+		}
+		else {
+			var side = switch (item) {
+				case "front" -> Application.Side.FRONT;
+				case "back" -> Application.Side.BACK;
+				default -> throw new InvalidFieldException("item", "INVALID", "Choose evidence for this case.");
+			};
+			byte[] image = files.read(draft.application().image(side));
+			result = new ContractService.Document(image[0] == (byte) 0xff ? "image/jpeg" : "image/png", image);
+		}
 		System.getLogger(getClass().getName()).log(System.Logger.Level.INFO,
-				"Operator {0} read {1} for review {2}", actor.id(), side, id);
+				"Operator {0} read {1} for review {2}", actor.id(), item, id);
 		return result;
 	}
 
 	public Rounds.Decision decide(UUID id, Operator actor, int version, String key, Review.Outcome outcome,
-			String reason, List<Correction> fixes) {
+			String reason, List<Correction> fixes, Integer page) {
 		var owner = history.current(id).owner();
 		var draft = sellers.lock(owner).orElseThrow(OperatorReviews::stale);
 		Review review = history.current(id);
-		if (!actor.id().equals(review.reviewer()) || !actor.decisions().contains(Review.Kind.APPLICATION)
-				|| review.kind() != Review.Kind.APPLICATION) {
+		if (!actor.id().equals(review.reviewer()) || !actor.decisions().contains(review.kind())) {
 			throw new ForbiddenException();
+		}
+		boolean paper = review.kind() == Review.Kind.PAPER_SIGNATURE;
+		if ((!paper && page != null) || (paper && !fixes.isEmpty())) {
+			throw new InvalidFieldException("outcome", "INVALID", "Choose fields for this type of review.");
 		}
 		Correction.validate(outcome, fixes);
 		var round = rounds.get(id);
 		if (key.equals(round.decisionKey())) {
+			if (paper) {
+				var checked = contracts.replay(owner, "paper_decision", id.toString()).orElseThrow(OperatorReviews::stale);
+				if (!java.util.Objects.equals(page, checked.paper().affectedPage())) {
+					throw new ConflictException("KEY_REUSED", "The original decision was different.");
+				}
+			}
 			var original = rounds.corrections(id).stream()
 				.map(f -> new Correction(f.target(), f.reason(), false)).toList();
 			if (version != review.version() - 1 || outcome != review.outcome() || reason == null
@@ -106,17 +137,21 @@ public class OperatorReviews {
 			}
 			return receipt(review);
 		}
-		if (!id.equals(draft.application().attempt())) {
-			throw stale();
-		}
+		requireCurrent(draft, review);
 		if (review.version() != version) {
 			throw new ApplicationService.StaleVersion();
 		}
 		var decision = review.decide(actor, outcome, reason, clock.instant());
-		draft.decide(decision);
+		if (paper) {
+			Contract checked = contracts.current(owner).checked(decision, page);
+			contracts.append(owner, checked, "paper_decision", id.toString());
+		}
+		else {
+			draft.decide(decision);
+			sellers.save(draft);
+		}
 		history.append(decision);
 		rounds.finish(id, key, fixes);
-		sellers.save(draft);
 		events.publishEvent(receipt(decision));
 		return receipt(decision);
 	}
@@ -128,10 +163,20 @@ public class OperatorReviews {
 	private SellerOnboarding lock(UUID id) {
 		var owner = history.current(id).owner();
 		var draft = sellers.lock(owner).orElseThrow(OperatorReviews::stale);
-		if (!id.equals(draft.application().attempt())) {
+		requireCurrent(draft, history.current(id));
+		return draft;
+	}
+
+	private void requireCurrent(SellerOnboarding draft, Review review) {
+		if (review.kind() == Review.Kind.PAPER_SIGNATURE) {
+			Paper paper = contracts.current(draft.sellerId()).paper();
+			if (paper == null || !review.id().equals(paper.checkId())) {
+				throw stale();
+			}
+		}
+		else if (!review.id().equals(draft.application().attempt())) {
 			throw stale();
 		}
-		return draft;
 	}
 
 	private static ConflictException stale() {

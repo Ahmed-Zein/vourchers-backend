@@ -55,7 +55,7 @@ public record Review(UUID id, SellerId owner, Kind kind, int version, UUID revie
 	}
 
 	public void requireClaim(Operator actor) {
-		if (kind != Kind.APPLICATION || !actor.decisions().contains(kind)
+		if (!actor.decisions().contains(kind)
 				|| !actor.id().equals(reviewer) || outcome != Outcome.PENDING) {
 			throw new ForbiddenException();
 		}
