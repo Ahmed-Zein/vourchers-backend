@@ -295,18 +295,12 @@ class SellerJourneyTest {
 		String tag = ready.getResponse().getHeader("ETag");
 		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE.replace("true", "false")))
 			.hasStatus(422);
-		assertThat(contractChange(owner, HttpMethod.PUT, "/discount-selection", tag,
-				"{\"optionCode\":\"permanent\",\"percentage\":110}")).hasStatus(422);
-		var changed = contractChange(owner, HttpMethod.PUT, "/discount-selection", tag,
-				"{\"optionCode\":\"permanent\",\"percentage\":10}");
-		assertThat(changed).hasStatusOk();
-		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE)).hasStatus(412);
-		String updated = changed.getResponse().getHeader("ETag");
-		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", updated, SIGNATURE)).hasStatus(409);
-		String valid = SIGNATURE.replace("local-draft-0", "local-draft-1");
-		String result = ok(contractChange(owner, HttpMethod.POST, "/signatures", updated, valid), 201);
-		assertThat(ok(contractChange(owner, HttpMethod.POST, "/signatures", updated, valid), 201)).isEqualTo(result);
-		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", updated, valid.replace("Sarah", "Other")))
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", "\"999\"", SIGNATURE)).hasStatus(412);
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE.replace("draft-0", "draft-1")))
+			.hasStatus(409);
+		String result = ok(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE), 201);
+		assertThat(ok(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE), 201)).isEqualTo(result);
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE.replace("Sarah", "Other")))
 			.hasStatus(409);
 		assertThat(call(HttpMethod.GET, CONTRACT + "/document", stranger, null)).hasStatus(409);
 		assertBlankAgreement(owner);
@@ -314,6 +308,44 @@ class SellerJourneyTest {
 			.extractingPath("$.active").isEqualTo(true);
 		assertThat(call(HttpMethod.GET, "/v1/seller/onboarding", owner, null)).hasStatusOk().bodyJson()
 			.extractingPath("$.nextAction").isEqualTo("home");
+	}
+
+	private static final String DISCOUNT = "/v1/seller/discount-selection";
+	private static final String COMBINED = """
+			{"optionCode":"combined"}""";
+
+	@Test
+	void preferenceBelongsToApprovedSellerAndCannotReviseTheAgreement() throws Exception {
+		String owner = token(signUp());
+		assertThat(call(HttpMethod.GET, DISCOUNT, owner, null)).hasStatus(409);
+		assertThat(call(HttpMethod.PUT, DISCOUNT, owner, COMBINED)).hasStatus(409);
+		newPhone();
+		owner = approved();
+		assertThat(call(HttpMethod.GET, DISCOUNT, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.discount").isEqualTo(null);
+		assertThat(call(HttpMethod.PUT, DISCOUNT, owner, """
+				{"optionCode":"fixed","percentage":110}""")).hasStatus(422);
+		assertThat(call(HttpMethod.PUT, DISCOUNT, owner, """
+				{"optionCode":"combined","percentage":10}""")).hasStatus(422);
+		var contract = call(HttpMethod.GET, CONTRACT, owner, null);
+		String tag = contract.getResponse().getHeader("ETag");
+		String choice = """
+				{"optionCode":"permanent","percentage":10}""";
+		ok(call(HttpMethod.PUT, DISCOUNT, owner, choice));
+		assertThat(call(HttpMethod.GET, DISCOUNT, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.discount.percentage").isEqualTo(10);
+		assertThat(ok(call(HttpMethod.GET, CONTRACT, owner, null))).isEqualTo(ok(contract));
+		String signed = ok(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE), 201);
+		ok(call(HttpMethod.PUT, DISCOUNT, owner, COMBINED));
+		ok(call(HttpMethod.PUT, DISCOUNT, owner, COMBINED));
+		assertThat(call(HttpMethod.GET, DISCOUNT, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.discount.optionCode").isEqualTo("combined");
+		assertThat(ok(call(HttpMethod.GET, CONTRACT, owner, null))).isEqualTo(signed);
+		assertThat(ok(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE), 201)).isEqualTo(signed);
+		newPhone();
+		String other = approved();
+		assertThat(call(HttpMethod.GET, DISCOUNT, other, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.discount").isEqualTo(null);
 	}
 
 	@Test
@@ -364,6 +396,8 @@ class SellerJourneyTest {
 		var copy = attach(owner, "\"0\"", image("png"));
 		var pending = sendPaper(owner, "paper", copy);
 		String receipt = ok(pending, 201);
+		ok(call(HttpMethod.PUT, DISCOUNT, owner, COMBINED));
+		assertThat(ok(call(HttpMethod.GET, CONTRACT, owner, null))).isEqualTo(receipt);
 		assertThat(ok(sendPaper(owner, "paper", copy), 201)).isEqualTo(receipt);
 		assertThat(java.time.Instant.parse(JsonPath.read(receipt, "$.targetAt")))
 			.isEqualTo(clock.instant().plus(Duration.ofHours(24)));

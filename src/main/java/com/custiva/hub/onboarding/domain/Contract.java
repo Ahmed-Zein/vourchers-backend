@@ -1,36 +1,15 @@
 package com.custiva.hub.onboarding.domain;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
 import com.custiva.hub.shared.domain.ConflictException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
 
-public record Contract(int version, Text text, String agreementVersion, Discount discount, Receipt receipt, Paper paper) {
-
-	public enum Option {
-		PERMANENT, FIXED, COMBINED
-	}
+public record Contract(int version, Text text, String agreementVersion, Receipt receipt, Paper paper) {
 
 	public record Text(String version, String agreement, String refundVersion, String refundAnnex,
 			String offersVersion, String offersAnnex) {
-	}
-
-	public record Discount(Option optionCode, BigDecimal percentage) {
-		public Discount {
-			if (optionCode == null) {
-				throw invalid("optionCode");
-			}
-			if (optionCode == Option.COMBINED) {
-				if (percentage != null) {
-					throw invalid("percentage");
-				}
-			}
-			else if (percentage == null || percentage.signum() <= 0 || percentage.compareTo(BigDecimal.valueOf(100)) > 0) {
-				throw invalid("percentage");
-			}
-		}
 	}
 
 	public record Signature(String agreementVersion, String refundVersion, String offersVersion, String fullName,
@@ -41,7 +20,7 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 	}
 
 	public static Contract ready(Text text) {
-		return new Contract(0, text, text.version() + "-0", null, null, null);
+		return new Contract(0, text, text.version() + "-0", null, null);
 	}
 
 	public String status() {
@@ -74,19 +53,11 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 		};
 	}
 
-	public Contract select(Discount choice) {
-		requireReady();
-		if (choice.equals(discount)) {
-			return this;
-		}
-		return new Contract(version + 1, text, text.version() + "-" + (version + 1), choice, null, null);
-	}
-
 	public Contract sign(Signature input, Instant now) {
 		requireReady();
 		validate(input);
 		Receipt signed = new Receipt(UUID.randomUUID(), input.fullName().strip(), now, "digital", agreementVersion);
-		return new Contract(version + 1, text, agreementVersion, discount, signed, null);
+		return new Contract(version + 1, text, agreementVersion, signed, null);
 	}
 
 	public void validate(Signature input) {
@@ -114,7 +85,7 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 		if (replacement == null && !"copy_attached".equals(status())) {
 			throw locked();
 		}
-		return new Contract(version + 1, text, agreementVersion, discount, null, replacement);
+		return new Contract(version + 1, text, agreementVersion, null, replacement);
 	}
 
 	public Contract send(Paper.Confirmation input, Instant now) {
@@ -125,7 +96,7 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 		if (!input.signedConfirmed()) {
 			throw invalid("signedConfirmed");
 		}
-		return new Contract(version + 1, text, agreementVersion, discount, null, paper.submit(now));
+		return new Contract(version + 1, text, agreementVersion, null, paper.submit(now));
 	}
 
 	public Contract checked(Review decision, Integer page) {
@@ -136,7 +107,7 @@ public record Contract(int version, Text text, String agreementVersion, Discount
 		Receipt signed = decision.outcome() == Review.Outcome.SIGNED
 				? new Receipt(UUID.randomUUID(), checked.copy().uploader(), decision.at(), "paper", agreementVersion)
 				: null;
-		return new Contract(version + 1, text, agreementVersion, discount, signed, checked);
+		return new Contract(version + 1, text, agreementVersion, signed, checked);
 	}
 
 	private static ConflictException locked() {

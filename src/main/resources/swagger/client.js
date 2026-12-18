@@ -240,13 +240,24 @@ async function agreement(){
         input('signer','Full name')+check('agreed','I agree to the draft and both annexes')+
         btn('Sign draft',commit(contract+'/signatures',()=>({agreementVersion:c.agreementVersion,refundVersion:c.refundVersion,
           offersVersion:c.offersVersion,fullName:value('signer'),agreed:$('agreed').checked}),tag))+'</details>');
-      html+=box('<details><summary>Optional discount</summary>'+select('discount','Plan',c.discountOptions,c.discount?.optionCode)+
-        input('rate','Percentage · ignored for combined',c.discount?.percentage??10,'number')+
-        btn('Save plan',()=>save(contract+'/discount-selection',{optionCode:value('discount'),
-          percentage:value('discount')==='combined'?null:Number(value('rate'))},'PUT',tag))+'</details>');
     }
   }
+  html+=box('<div id="preference">'+btn('Optional discount',showDiscount,true)+'</div>');
   screen(home.active?9:8,home.active?'Account active':'Seller agreement',html);
+}
+async function showDiscount(){
+  const path='/seller/discount-selection';
+  const {discountOptions,discount}=await get(path);
+  const current=discount?label(discount.optionCode)+(discount.percentage==null?'':' · '+discount.percentage+'%'):'None';
+  $('preference').innerHTML='<b>Optional discount</b><p>Saved choice · '+current+'. Changing this leaves your agreement unchanged.</p>'+
+    select('discount','Plan',discountOptions,discount?.optionCode)+input('rate','Percentage',discount?.percentage??10,'number')+
+    btn('Save preference',async()=>{
+      const optionCode=value('discount');
+      await api(path,'PUT',{optionCode,percentage:optionCode==='combined'?null:Number(value('rate'))});
+      await showDiscount();
+    });
+  $('discount').onchange=()=>{$('rate').parentNode.hidden=value('discount')==='combined'};
+  $('discount').onchange();
 }
 async function operator(cursor){
   if(!sessions.operator){

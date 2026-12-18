@@ -1,7 +1,6 @@
 package com.custiva.hub.onboarding.web;
 
 import java.time.Instant;
-import java.util.List;
 
 import com.custiva.hub.legal.LegalDocument;
 import com.custiva.hub.onboarding.application.ContractService;
@@ -52,8 +51,7 @@ class ContractController {
 	}
 
 	record State(int version, String status, String agreementVersion, String agreement, String refundVersion,
-			String refundAnnex, String offersVersion, String offersAnnex, List<Contract.Option> discountOptions,
-			Contract.Discount discount, boolean consentCurrent, boolean active, String nextAction,
+			String refundAnnex, String offersVersion, String offersAnnex, boolean consentCurrent, boolean active, String nextAction,
 			Contract.Receipt receipt, ContractService.Support support, Paper.Copy copy, Instant submittedAt,
 			Instant targetAt, Instant checkedAt, String returnReason, Integer affectedPage, String instructions) {
 	}
@@ -73,12 +71,6 @@ class ContractController {
 	@GetMapping("/contract")
 	ResponseEntity<State> current(@AuthenticationPrincipal Jwt jwt) {
 		return response(contracts.current(owner(jwt)), HttpStatus.OK);
-	}
-
-	@PutMapping("/contract/discount-selection")
-	ResponseEntity<State> select(@AuthenticationPrincipal Jwt jwt, @RequestBody Contract.Discount choice,
-			@RequestHeader(name = "If-Match", required = false) String tag) {
-		return response(contracts.discount(owner(jwt), RequestConditions.version(tag), choice), HttpStatus.OK);
 	}
 
 	@PostMapping("/contract/signatures")
@@ -135,8 +127,8 @@ class ContractController {
 		var text = c.text();
 		var paper = c.paper();
 		var state = new State(c.version(), c.status(), c.agreementVersion(), text.agreement(), text.refundVersion(),
-				text.refundAnnex(), text.offersVersion(), text.offersAnnex(), List.of(Contract.Option.values()),
-				c.discount(), view.consentCurrent(), c.active(view.consentCurrent()), c.nextAction(view.consentCurrent()),
+				text.refundAnnex(), text.offersVersion(), text.offersAnnex(),
+				view.consentCurrent(), c.active(view.consentCurrent()), c.nextAction(view.consentCurrent()),
 				c.receipt(), view.support(), paper == null ? null : paper.copy(),
 				paper == null ? null : paper.submittedAt(), paper == null ? null : paper.targetAt(),
 				paper == null ? null : paper.checkedAt(), paper == null ? null : paper.returnReason(),

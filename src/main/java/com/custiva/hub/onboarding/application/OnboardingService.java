@@ -10,6 +10,8 @@ import com.custiva.hub.locations.Locations;
 import com.custiva.hub.onboarding.OnboardingView;
 import com.custiva.hub.onboarding.SellerOnboardings;
 import com.custiva.hub.onboarding.domain.Branch;
+import com.custiva.hub.onboarding.domain.Discount;
+import com.custiva.hub.onboarding.domain.Discounts;
 import com.custiva.hub.onboarding.domain.Offering;
 import com.custiva.hub.onboarding.domain.PersonalDetails;
 import com.custiva.hub.onboarding.domain.Review;
@@ -17,6 +19,7 @@ import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.SellerOnboardingRepository;
 import com.custiva.hub.onboarding.domain.SellerType;
 import com.custiva.hub.onboarding.domain.ShopDetails;
+import com.custiva.hub.shared.domain.ConflictException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
 import com.custiva.hub.shared.domain.SellerId;
 
@@ -36,9 +39,11 @@ public class OnboardingService implements SellerOnboardings {
 	private final TermsConsent terms;
 	private final ContractService contracts;
 	private final Rounds rounds;
+	private final Discounts discounts;
 
 	OnboardingService(SellerOnboardingRepository onboardings, Catalog catalog, Locations locations,
-			TermsConsent terms, ContractService contracts, Rounds rounds) {
+			TermsConsent terms, ContractService contracts, Rounds rounds, Discounts discounts) {
+		this.discounts = discounts;
 		this.rounds = rounds;
 		this.contracts = contracts;
 		this.onboardings = onboardings;
@@ -55,6 +60,23 @@ public class OnboardingService implements SellerOnboardings {
 			return OnboardingViews.of(registration, contracts.nextAction(sellerId));
 		}
 		return OnboardingViews.of(registration, rounds);
+	}
+
+	@Transactional(readOnly = true)
+	public Discount discount(SellerId seller) {
+		requireApproval(seller);
+		return discounts.find(seller).orElse(null);
+	}
+
+	public void selectDiscount(SellerId seller, Discount choice) {
+		requireApproval(seller);
+		discounts.save(seller, choice);
+	}
+
+	private void requireApproval(SellerId seller) {
+		if (load(seller).application().outcome() != Review.Outcome.APPROVED) {
+			throw new ConflictException("NOT_APPROVED", "An approved application is required.");
+		}
 	}
 
 	public OnboardingView chooseOffering(SellerId sellerId, Offering offering) {

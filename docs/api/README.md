@@ -24,7 +24,7 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 r
 | 17 | A09c Branch address | `GET /locations/governorates`, `GET /locations/cities`, `PUT /seller/onboarding/branches/{slot}` |
 | A10a–d | Identity images | `GET /seller/application`, `PUT` or `GET /seller/application/id-images/{side}`, `POST /seller/application/submissions` |
 | A11, A12a–c, A14a/d/e | Application result | `GET /seller/application` returns progress and the current verdict time in `decidedAt`. A12c uses `reviewRequestUntil` only for reconsideration. The fresh application date is unknown. After the last fix, Home, session, onboarding and application show `resubmit` until confirmation. Correct a flagged number with PATCH on that path. Replace flagged images with PUT, then reuse submissions. POST `/seller/application/review-requests` for reconsideration. |
-| A12a, A13 | Consent and plan | PUT `/seller/consents/{type}`, optional PUT `/seller/contract/discount-selection` |
+| A12a, A13 | Consent and plan | PUT `/seller/consents/{type}`, optional GET and PUT `/seller/discount-selection` |
 | A12d–f | Agreement and receipt | GET `/seller/contract`, GET `/seller/contract/document` for the blank PDF, POST `/seller/contract/signatures` |
 | A12g–j | Paper signing | PUT or DELETE `/seller/contract/paper-copy`, POST `/seller/contract/signature-checks`. Review with the Operator queue |
 | A14a–e, A15 | Home and optional support | GET `/seller/home` |
@@ -86,7 +86,7 @@ Set `CUSTIVA_MAPS_URL` to an approved Nominatim-compatible base URL with search 
 
 ## Agreement and activation
 
-Use the approved seller’s bearer token. Read the contract and pass its quoted ETag in If-Match for edits. Missing or stale headers return 428 or 412. A changed discount updates the agreement version. The first two options take a percentage above 0 through 100 pending confirmation. The combined option takes no rate. Pricing and renewal rules remain open.
+Use the approved seller’s bearer token. Read the contract and pass its quoted ETag in If-Match for edits. Missing or stale headers return 428 or 412. After approval, GET or PUT `/seller/discount-selection` separately. This replaces the former contract subresource. No If-Match is needed. The latest saved choice wins and has no effect on signing, receipts, uploads or activation. V10 copies existing preferences and preserves old snapshots. The first two options take a percentage above 0 through 100 pending confirmation. The combined option takes no rate. Pricing and renewal rules remain open.
 
 For digital signing submit the full name, agreementVersion, refundVersion, offersVersion and agreed=true with a new Idempotency-Key. An identical retry returns the original receipt. The name is a declaration. The demo binds it to the authenticated seller and time. No automated ID matching or email delivery. A signed seller needs current terms and privacy for activation. Home grants no deal operations. Set CUSTIVA_SUPPORT_WHATSAPP only after confirming A15.
 

@@ -1168,35 +1168,32 @@ paths:
         '409': { $ref: '#/components/responses/StepConflict' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
-  /seller/contract/discount-selection:
-    put:
-      tags: [Signing]
-      operationId: selectDiscount
-      summary: Choose an optional discount before signing
+  /seller/discount-selection:
+    get:
+      tags: [Onboarding]
+      operationId: getDiscountSelection
+      summary: Read the approved seller's optional discount preference
       x-screens: [A12a]
-      description: Use a percentage above zero through 100 for permanent or fixed. Omit the percentage for combined. Skip this operation to leave the plan unset.
-      parameters:
-        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '200': { $ref: '#/components/responses/DiscountSelection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+    put:
+      tags: [Onboarding]
+      operationId: selectDiscount
+      summary: Save the approved seller's discount independently of signing
+      x-screens: [A12a]
+      description: Repeat to replace the current choice. No contract version is required. Permanent and fixed require a percentage above zero through 100. Omit the percentage for combined.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/Discount' }
       responses:
-        '200':
-          description: Choose an optional discount before signing
-          headers:
-            ETag:
-              schema: { type: string }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Contract' }
+        '200': { $ref: '#/components/responses/DiscountSelection' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '#/components/responses/StepConflict' }
-        '412': { $ref: '#/components/responses/StaleVersion' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
-        '428': { $ref: '#/components/responses/MissingVersion' }
-        '503': { $ref: '#/components/responses/Unavailable' }
 
   /seller/contract/signatures:
     post:
@@ -1404,6 +1401,20 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    DiscountSelection:
+      description: Available options and the current choice, initially null.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [discountOptions, discount]
+            properties:
+              discountOptions: { type: array, items: { type: string, enum: [permanent, fixed, combined] } }
+              discount:
+                oneOf:
+                  - $ref: '#/components/schemas/Discount'
+                  - type: 'null'
+          example: { discountOptions: [permanent, fixed, combined], discount: null }
     ApplicationState:
       description: Current application and its version
       headers:
@@ -1880,7 +1891,7 @@ components:
         reference: { type: string }
     Contract:
       type: object
-      required: [version, status, agreementVersion, agreement, refundVersion, refundAnnex, offersVersion, offersAnnex, discountOptions, consentCurrent, active, nextAction]
+      required: [version, status, agreementVersion, agreement, refundVersion, refundAnnex, offersVersion, offersAnnex, consentCurrent, active, nextAction]
       properties:
         version: { type: integer }
         status: { type: string, enum: [ready, copy_attached, pending_check, copy_rejected, signed] }
@@ -1897,11 +1908,6 @@ components:
         refundAnnex: { type: string }
         offersVersion: { type: string }
         offersAnnex: { type: string }
-        discountOptions: { type: array, items: { type: string } }
-        discount:
-          oneOf:
-            - $ref: '#/components/schemas/Discount'
-            - type: 'null'
         consentCurrent: { type: boolean }
         active: { type: boolean }
         nextAction: { type: string }

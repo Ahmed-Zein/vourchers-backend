@@ -106,17 +106,6 @@ public class ContractService {
 		return current;
 	}
 
-	public View discount(SellerId seller, int expected, Contract.Discount choice) {
-		var draft = approved(seller);
-		var current = version(seller, expected);
-		var updated = current.select(choice);
-		if (current != updated) {
-			discardReturnedFile(current);
-			contracts.append(seller, updated, "discount", null);
-		}
-		return view(draft, updated);
-	}
-
 	public View sign(SellerId seller, int expected, String key, Contract.Signature input) {
 		var draft = approved(seller);
 		var prior = contracts.replay(seller, "digital", key);
