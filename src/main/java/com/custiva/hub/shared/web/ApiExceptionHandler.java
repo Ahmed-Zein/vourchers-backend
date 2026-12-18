@@ -5,12 +5,16 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.custiva.hub.shared.domain.ConflictException;
+import com.custiva.hub.shared.domain.FileTooLargeException;
 import com.custiva.hub.shared.domain.ForbiddenException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
+import com.custiva.hub.shared.domain.MissingVersionException;
 import com.custiva.hub.shared.domain.NotFoundException;
 import com.custiva.hub.shared.domain.RateLimitedException;
+import com.custiva.hub.shared.domain.StaleVersionException;
 import com.custiva.hub.shared.domain.UnauthorizedException;
 import com.custiva.hub.shared.domain.UnavailableException;
+import com.custiva.hub.shared.domain.UnsupportedFileException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
@@ -46,6 +50,26 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(UnavailableException ex) {
 		return Problems.of(HttpStatus.SERVICE_UNAVAILABLE, ex.code(), ex.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(MissingVersionException ex) {
+		return Problems.of(HttpStatus.PRECONDITION_REQUIRED, ex.code(), ex.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(StaleVersionException ex) {
+		return Problems.of(HttpStatus.PRECONDITION_FAILED, ex.code(), ex.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(FileTooLargeException ex) {
+		return Problems.of(HttpStatus.CONTENT_TOO_LARGE, ex.code(), ex.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(UnsupportedFileException ex) {
+		return Problems.of(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ex.code(), ex.getMessage());
 	}
 
 	record FieldError(String field, String code, String message) {
@@ -104,6 +128,9 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@Override
 	protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		if (ex.getCause() instanceof JacksonException json && json.getCause() instanceof InvalidFieldException invalid) {
+			return ResponseEntity.unprocessableContent().body(handle(invalid));
+		}
 		String field = ex.getCause() instanceof JacksonException json ? path(json) : "";
 		return unprocessable(List.of(new FieldError(field, "INVALID", "Missing or unreadable value")));
 	}

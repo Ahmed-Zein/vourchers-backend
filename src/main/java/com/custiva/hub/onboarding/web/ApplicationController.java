@@ -3,21 +3,18 @@ package com.custiva.hub.onboarding.web;
 import java.io.IOException;
 import java.util.Map;
 
-import com.custiva.hub.onboarding.application.ApplicationService;
 import com.custiva.hub.onboarding.application.ApplicationService.State;
+import com.custiva.hub.onboarding.application.ApplicationService;
 import com.custiva.hub.onboarding.domain.Application.Side;
 import com.custiva.hub.shared.domain.InvalidFieldException;
 import com.custiva.hub.shared.domain.SellerId;
-import com.custiva.hub.shared.web.Problems;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -58,7 +55,7 @@ class ApplicationController {
 	ResponseEntity<State> replace(@AuthenticationPrincipal Jwt token, @PathVariable Side side,
 			@RequestHeader(name = "If-Match", required = false) String tag,
 			@RequestPart(name = "file", required = false) MultipartFile file) throws IOException {
-		return response(applications.replace(SellerId.of(token.getSubject()), side, RequestConditions.version(tag), images.read(file)),
+		return response(applications.replace(SellerId.of(token.getSubject()), side, RequestConditions.optionalVersion(tag), images.read(file)),
 				HttpStatus.OK);
 	}
 
@@ -91,11 +88,6 @@ class ApplicationController {
 	private static ResponseEntity<State> response(State state, HttpStatus status) {
 		return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
 			.eTag("\"" + state.version() + "\"").body(state);
-	}
-
-	@ExceptionHandler(IdImageValidator.ImageError.class)
-	ProblemDetail invalidImage(IdImageValidator.ImageError error) {
-		return Problems.of(error.status, error.status.name(), error.getMessage());
 	}
 
 }

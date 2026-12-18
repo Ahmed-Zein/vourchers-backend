@@ -61,6 +61,11 @@ public record Application(UUID id, int version, Image front, Image back, Instant
 		return new Application(id, version, front, back, submittedAt, submissionKey, attempt, decision.outcome());
 	}
 
+	/** Only a corrected submission carries a promised turnaround time. */
+	public Instant reviewTarget(Instant submittedAgainAt) {
+		return outcome == Review.Outcome.FIXES_NEEDED ? submittedAgainAt.plus(Duration.ofHours(24)) : null;
+	}
+
 	public static Instant deadline(Review review, boolean used) {
 		return review.outcome() == Review.Outcome.REJECTED && !used
 				? review.at().plus(Duration.ofDays(14)) : null;

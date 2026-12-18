@@ -1,7 +1,6 @@
 package com.custiva.hub.onboarding.application;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,18 +8,19 @@ import java.util.Locale;
 import java.util.UUID;
 
 import com.custiva.hub.legal.TermsConsent;
-import com.custiva.hub.onboarding.domain.Application;
 import com.custiva.hub.onboarding.domain.Application.Image;
 import com.custiva.hub.onboarding.domain.Application.Side;
+import com.custiva.hub.onboarding.domain.Application;
 import com.custiva.hub.onboarding.domain.Correction;
-import com.custiva.hub.onboarding.domain.ShopDetails;
-import com.custiva.hub.onboarding.domain.ReviewHistory;
 import com.custiva.hub.onboarding.domain.Review;
+import com.custiva.hub.onboarding.domain.ReviewHistory;
 import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.SellerOnboardingRepository;
+import com.custiva.hub.onboarding.domain.ShopDetails;
 import com.custiva.hub.shared.domain.ConflictException;
 import com.custiva.hub.shared.domain.NotFoundException;
 import com.custiva.hub.shared.domain.SellerId;
+import com.custiva.hub.shared.domain.StaleVersionException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -119,7 +119,7 @@ public class ApplicationService {
 		return files.read(image);
 	}
 
-	public State replace(SellerId seller, Side side, int version, byte[] bytes) {
+	public State replace(SellerId seller, Side side, Integer version, byte[] bytes) {
 		var draft = locked(seller);
 		var fixes = requireSide(draft, side);
 		checkVersion(draft.application(), version);
@@ -168,7 +168,7 @@ public class ApplicationService {
 			draft.reopen(attempt, key, now, reconsider, history.current(app.attempt()), prior.secondUsed(),
 					rounds.corrections(app.attempt()));
 			next = new Rounds.Round(attempt, reconsider ? now : prior.queuedAt(), now,
-					reconsider ? null : now.plus(Duration.ofHours(24)), reconsider || prior.secondUsed(), version, null);
+					app.reviewTarget(now), reconsider || prior.secondUsed(), version, null);
 		}
 		else {
 			if (reconsider) {
@@ -190,12 +190,9 @@ public class ApplicationService {
 		return drafts.lock(seller).orElseThrow(ApplicationService::notReady);
 	}
 
-	public static class StaleVersion extends RuntimeException {
-	}
-
-	private static void checkVersion(Application current, int expected) {
-		if (current.version() != expected) {
-			throw new StaleVersion();
+	private static void checkVersion(Application current, Integer expected) {
+		if (expected != null && current.version() != expected) {
+			throw new StaleVersionException();
 		}
 	}
 

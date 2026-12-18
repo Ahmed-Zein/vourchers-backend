@@ -6,10 +6,11 @@ import java.io.IOException;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
+import com.custiva.hub.shared.domain.FileTooLargeException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
+import com.custiva.hub.shared.domain.UnsupportedFileException;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
@@ -66,21 +67,12 @@ class IdImageValidator {
 		}
 	}
 
-	private static ImageError oversized() {
-		return new ImageError(HttpStatus.CONTENT_TOO_LARGE, "ID image exceeds the size limit.");
+	private static FileTooLargeException oversized() {
+		return new FileTooLargeException("Image exceeds the size or pixel limit.");
 	}
 
-	private static ImageError unsupported() {
-		return new ImageError(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Choose a readable JPEG or PNG.");
-	}
-
-	static class ImageError extends RuntimeException {
-		final HttpStatus status;
-
-		ImageError(HttpStatus status, String message) {
-			super(message);
-			this.status = status;
-		}
+	private static UnsupportedFileException unsupported() {
+		return new UnsupportedFileException("Choose a readable JPEG or PNG.");
 	}
 
 }

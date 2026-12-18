@@ -9,13 +9,14 @@ import com.custiva.hub.legal.LegalDocument;
 import com.custiva.hub.legal.TermsConsent;
 import com.custiva.hub.onboarding.domain.Contract;
 import com.custiva.hub.onboarding.domain.Contracts;
-import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.Paper;
+import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.SellerOnboardingRepository;
 import com.custiva.hub.shared.domain.ConflictException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
 import com.custiva.hub.shared.domain.SellerId;
+import com.custiva.hub.shared.domain.StaleVersionException;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -98,10 +99,10 @@ public class ContractService {
 		return contracts.current(seller).nextAction(consent.currentFor(seller));
 	}
 
-	private Contract version(SellerId seller, int expected) {
+	private Contract version(SellerId seller, Integer expected) {
 		var current = contracts.current(seller);
-		if (current.version() != expected) {
-			throw new ApplicationService.StaleVersion();
+		if (expected != null && current.version() != expected) {
+			throw new StaleVersionException();
 		}
 		return current;
 	}
@@ -135,7 +136,7 @@ public class ContractService {
 	public record Upload(String name, String type, byte[] bytes, int pages) {
 	}
 
-	public View attach(SellerId seller, int expected, Upload upload) {
+	public View attach(SellerId seller, Integer expected, Upload upload) {
 		var draft = approved(seller);
 		var current = version(seller, expected);
 		current.requireUpload();
@@ -149,7 +150,7 @@ public class ContractService {
 		return view(draft, updated);
 	}
 
-	public void remove(SellerId seller, int expected) {
+	public void remove(SellerId seller, Integer expected) {
 		approved(seller);
 		var current = version(seller, expected);
 		var updated = current.attach(null);

@@ -4,10 +4,11 @@ import java.io.IOException;
 import java.util.Arrays;
 
 import com.custiva.hub.onboarding.application.ContractService;
+import com.custiva.hub.shared.domain.FileTooLargeException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
+import com.custiva.hub.shared.domain.UnsupportedFileException;
 import org.apache.pdfbox.Loader;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.web.multipart.MultipartFile;
 
 final class PaperUpload {
@@ -17,7 +18,7 @@ final class PaperUpload {
 			throw new InvalidFieldException("file", "REQUIRED", "Choose a signed copy.");
 		}
 		if (file.getSize() > 10_000_000) {
-			throw new IdImageValidator.ImageError(HttpStatus.CONTENT_TOO_LARGE, "Maximum paper copy size is 10 MB.");
+			throw new FileTooLargeException("Maximum paper copy size is 10 MB.");
 		}
 		String name = file.getOriginalFilename();
 		name = name == null ? "" : name.replace('\\', '/').replaceAll("\\p{Cntrl}", "");
@@ -41,8 +42,8 @@ final class PaperUpload {
 		return new ContractService.Upload(name, bytes[0] == (byte) 0xff ? "image/jpeg" : "image/png", bytes, 1);
 	}
 
-	private static IdImageValidator.ImageError invalid() {
-		return new IdImageValidator.ImageError(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Choose a readable unencrypted PDF.");
+	private static UnsupportedFileException invalid() {
+		return new UnsupportedFileException("Choose a readable unencrypted PDF.");
 	}
 
 }

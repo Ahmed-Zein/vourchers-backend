@@ -6,9 +6,8 @@ import com.custiva.hub.legal.LegalDocument;
 import com.custiva.hub.onboarding.application.ContractService;
 import com.custiva.hub.onboarding.domain.Contract;
 import com.custiva.hub.onboarding.domain.Paper;
-import com.custiva.hub.shared.domain.UnavailableException;
-import com.custiva.hub.shared.web.Problems;
 import com.custiva.hub.shared.domain.SellerId;
+import com.custiva.hub.shared.domain.UnavailableException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 
@@ -17,8 +16,6 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
@@ -85,18 +82,13 @@ class ContractController {
 	ResponseEntity<State> attach(@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader(name = "If-Match", required = false) String tag,
 			@RequestPart(name = "file", required = false) MultipartFile file) throws java.io.IOException {
-		return response(contracts.attach(owner(jwt), RequestConditions.version(tag), PaperUpload.read(file)), HttpStatus.OK);
-	}
-
-	@ExceptionHandler(IdImageValidator.ImageError.class)
-	ProblemDetail invalidPaper(IdImageValidator.ImageError error) {
-		return Problems.of(error.status, error.status.name(), error.getMessage());
+		return response(contracts.attach(owner(jwt), RequestConditions.optionalVersion(tag), PaperUpload.read(file)), HttpStatus.OK);
 	}
 
 	@DeleteMapping("/contract/paper-copy")
 	ResponseEntity<Void> remove(@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader(name = "If-Match", required = false) String tag) {
-		contracts.remove(owner(jwt), RequestConditions.version(tag));
+		contracts.remove(owner(jwt), RequestConditions.optionalVersion(tag));
 		return ResponseEntity.noContent().build();
 	}
 

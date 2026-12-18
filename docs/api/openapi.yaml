@@ -952,7 +952,7 @@ paths:
       x-screens: [A10a, A10b, A10c, A10d, A12b]
       parameters:
         - $ref: '#/components/parameters/IdSide'
-        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/OptionalIfMatch'
       requestBody:
         required: true
         content:
@@ -967,10 +967,9 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '#/components/responses/StepConflict' }
         '412': { $ref: '#/components/responses/StaleVersion' }
-        '413': { description: File or decoded dimensions exceed the limit }
-        '415': { description: Unsupported image or request type }
+        '413': { $ref: '#/components/responses/FileTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedFile' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
-        '428': { $ref: '#/components/responses/MissingVersion' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
   /seller/application/submissions:
@@ -1139,7 +1138,7 @@ paths:
       operationId: getContract
       summary: Review your agreement after application approval
       x-screens: [A12a, A12d, A12e, A12f, A13]
-      description: Read-only. Renew any outdated consent before signing. Digital receipts use the signing time. Paper receipts use the acceptance time. The contract ETag applies to changes.
+      description: Read-only. Renew any outdated consent before signing. Digital receipts use the signing time. Paper receipts use the acceptance time. Use the contract ETag for signing and paper confirmation.
       responses:
         '200':
           description: Review your agreement after application approval
@@ -1249,7 +1248,7 @@ paths:
       x-screens: [A12g, A12h, A12j]
       description: PDF, JPEG or PNG up to 10 MB. This does not start a review.
       parameters:
-        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/OptionalIfMatch'
       requestBody:
         required: true
         content:
@@ -1260,8 +1259,8 @@ paths:
               properties:
                 file: { type: string, format: binary }
       responses:
-        '413': { description: Paper copy exceeds the size limit }
-        '415': { description: Unsupported or unreadable file }
+        '413': { $ref: '#/components/responses/FileTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedFile' }
         '200':
           description: Attach or replace a paper copy
           headers:
@@ -1274,7 +1273,6 @@ paths:
         '409': { $ref: '#/components/responses/StepConflict' }
         '412': { $ref: '#/components/responses/StaleVersion' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
-        '428': { $ref: '#/components/responses/MissingVersion' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
     delete:
@@ -1283,7 +1281,7 @@ paths:
       summary: Remove an unsent copy
       x-screens: [A12h]
       parameters:
-        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/OptionalIfMatch'
       responses:
         '204':
           description: Removed the draft attachment. Reload the contract before editing.
@@ -1291,7 +1289,6 @@ paths:
         '409': { $ref: '#/components/responses/StepConflict' }
         '412': { $ref: '#/components/responses/StaleVersion' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
-        '428': { $ref: '#/components/responses/MissingVersion' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
   /seller/contract/signature-checks:
@@ -1363,11 +1360,17 @@ components:
       in: path
       required: true
       schema: { type: string, enum: [front, back] }
+    OptionalIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: Optional quoted ETag. A stale version returns 412. Without a version the latest permitted write wins.
+      schema: { type: string, examples: ['"4"'] }
     IfMatch:
       name: If-Match
       in: header
       required: true
-      description: Quoted ETag from the current application.
+      description: Quoted ETag from the relevant application, review or contract.
       schema: { type: string, examples: ['"4"'] }
     ChallengeId:
       name: challengeId
@@ -1398,6 +1401,16 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     StaleVersion:
       description: Reload the application before editing.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    FileTooLarge:
+      description: File or image dimensions exceed the limit.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnsupportedFile:
+      description: Unsupported file or media type.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }

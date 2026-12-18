@@ -7,19 +7,20 @@ import java.util.UUID;
 
 import com.custiva.hub.onboarding.OnboardingView;
 import com.custiva.hub.onboarding.domain.Application;
-import com.custiva.hub.onboarding.domain.Correction;
 import com.custiva.hub.onboarding.domain.Contract;
 import com.custiva.hub.onboarding.domain.Contracts;
+import com.custiva.hub.onboarding.domain.Correction;
 import com.custiva.hub.onboarding.domain.Paper;
-import com.custiva.hub.shared.domain.InvalidFieldException;
-import com.custiva.hub.shared.domain.SellerId;
-import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.Review.Operator;
+import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.ReviewHistory;
 import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.SellerOnboardingRepository;
 import com.custiva.hub.shared.domain.ConflictException;
 import com.custiva.hub.shared.domain.ForbiddenException;
+import com.custiva.hub.shared.domain.InvalidFieldException;
+import com.custiva.hub.shared.domain.SellerId;
+import com.custiva.hub.shared.domain.StaleVersionException;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -137,7 +138,7 @@ public class ReviewService {
 		}
 		requireCurrent(draft, review);
 		if (review.version() != version) {
-			throw new ApplicationService.StaleVersion();
+			throw new StaleVersionException();
 		}
 		var decision = review.decide(actor, outcome, reason, clock.instant());
 		if (paper) {

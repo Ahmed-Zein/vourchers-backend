@@ -6,9 +6,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.custiva.hub.onboarding.application.ApplicationService;
 import com.custiva.hub.onboarding.application.ReviewService;
 import com.custiva.hub.onboarding.domain.Review;
+import com.custiva.hub.shared.domain.StaleVersionException;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,7 +93,7 @@ class SellerJourneyTest {
 			.isEqualTo(accepted);
 		org.assertj.core.api.Assertions.assertThatThrownBy(() ->
 			reviews.decide(id, other, version, "same", Review.Outcome.APPROVED, "Verified", List.of(), null))
-			.isInstanceOf(ApplicationService.StaleVersion.class);
+			.isInstanceOf(StaleVersionException.class);
 	}
 
 	@Test
@@ -324,7 +324,8 @@ class SellerJourneyTest {
 		assertThat(call(HttpMethod.GET, DISCOUNT, owner, null)).hasStatusOk().bodyJson()
 			.extractingPath("$.discount").isEqualTo(null);
 		assertThat(call(HttpMethod.PUT, DISCOUNT, owner, """
-				{"optionCode":"fixed","percentage":110}""")).hasStatus(422);
+				{"optionCode":"fixed","percentage":110}""")).hasStatus(422)
+			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("percentage");
 		assertThat(call(HttpMethod.PUT, DISCOUNT, owner, """
 				{"optionCode":"combined","percentage":10}""")).hasStatus(422);
 		var contract = call(HttpMethod.GET, CONTRACT, owner, null);
@@ -372,8 +373,11 @@ class SellerJourneyTest {
 	private static final String PAPER = CONTRACT + "/paper-copy";
 
 	private MvcTestResult attach(String owner, String tag, byte[] bytes) {
-		return mvc.put().uri(PAPER).multipart().file("file", bytes).header("Authorization", "Bearer " + owner)
-			.header("If-Match", tag).exchange();
+		var request = mvc.put().uri(PAPER).multipart().file("file", bytes).header("Authorization", "Bearer " + owner);
+		if (tag != null) {
+			request.header("If-Match", tag);
+		}
+		return request.exchange();
 	}
 
 	private MvcTestResult sendPaper(String owner, String key, MvcTestResult attached) {
@@ -404,10 +408,9 @@ class SellerJourneyTest {
 		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
 			.extractingPath("$.nextAction").isEqualTo("check_signature");
 		String tag = pending.getResponse().getHeader("ETag");
-		assertThat(attach(owner, tag, image("jpeg"))).hasStatus(409);
+		assertThat(attach(owner, null, image("jpeg"))).hasStatus(409);
 		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE)).hasStatus(409);
-		assertThat(mvc.delete().uri(PAPER).header("Authorization", "Bearer " + owner)
-			.header("If-Match", tag)).hasStatus(409);
+		assertThat(mvc.delete().uri(PAPER).header("Authorization", "Bearer " + owner)).hasStatus(409);
 		clock.advance(Duration.ofHours(25));
 		var home = ok(call(HttpMethod.GET, "/v1/seller/home", owner, null));
 		assertThat(home).contains("pending_check", "check_signature").doesNotContain("create_offer", "publish", "redeem_deal");
@@ -482,16 +485,18 @@ class SellerJourneyTest {
 	@Test
 	void validateAndRemoveOnlyUnsentAttachments() throws Exception {
 		String owner = approved();
-		assertThat(attach(owner, "\"0\"", "%PDF-invalid".getBytes())).hasStatus(415);
-		assertThat(attach(owner, "\"0\"", new byte[10_000_001])).hasStatus(413);
+		assertProblem(attach(owner, null, "%PDF-invalid".getBytes()), 415, "UNSUPPORTED_MEDIA_TYPE");
+		assertProblem(attach(owner, null, new byte[10_000_001]), 413, "CONTENT_TOO_LARGE");
 		byte[] printable = assertBlankAgreement(owner);
-		var first = attach(owner, "\"0\"", printable);
+		var first = attach(owner, null, printable);
 		assertThat(first).hasStatusOk().bodyJson().extractingPath("$.copy.pages").isEqualTo(1);
-		var second = attach(owner, first.getResponse().getHeader("ETag"), image("png"));
+		assertProblem(attach(owner, "\"0\"", image("png")), 412, "STALE_VERSION");
+		var second = attach(owner, null, image("png"));
 		assertThat(second).hasStatusOk();
 		assertThat(sendPaper(owner, "stale", first)).hasStatus(412);
-		assertThat(mvc.delete().uri(PAPER).header("Authorization", "Bearer " + owner)
-			.header("If-Match", second.getResponse().getHeader("ETag"))).hasStatus(204);
+		assertProblem(mvc.delete().uri(PAPER).header("Authorization", "Bearer " + owner)
+			.header("If-Match", first.getResponse().getHeader("ETag")).exchange(), 412, "STALE_VERSION");
+		assertThat(mvc.delete().uri(PAPER).header("Authorization", "Bearer " + owner)).hasStatus(204);
 		assertThat(call(HttpMethod.GET, CONTRACT, owner, null)).hasStatusOk().bodyJson()
 			.extractingPath("$.status").isEqualTo("ready");
 	}
@@ -508,8 +513,8 @@ class SellerJourneyTest {
 		String tag = call(HttpMethod.GET, APP, owner, null).getResponse().getHeader("ETag");
 		byte[] png = image("png");
 		String updated = upload(owner, "back", tag, png);
-		assertThat(mvc.post().uri(APP + "/submissions").header("Authorization", "Bearer " + owner)
-			.header("Idempotency-Key", "missing-tag")).hasStatus(428);
+		assertProblem(mvc.post().uri(APP + "/submissions").header("Authorization", "Bearer " + owner)
+			.header("Idempotency-Key", "missing-tag").exchange(), 428, "MISSING_VERSION");
 		var offline = evidence.resolveSibling(evidence.getFileName() + "-offline");
 		java.nio.file.Files.move(evidence, offline);
 		try {
@@ -530,14 +535,16 @@ class SellerJourneyTest {
 		String initial = draft.getResponse().getHeader("ETag");
 		byte[] png = image("png");
 		byte[] jpg = image("jpeg");
-		String back = upload(owner, "back", initial, png);
+		String back = upload(owner, "back", null, png);
 		assertThat(submit(owner, back, "incomplete")).hasStatus(422).bodyJson()
 			.extractingPath("$.errors[0].field").isEqualTo("front");
-		assertThat(putImage(owner, "front", initial, jpg)).hasStatus(412);
-		assertThat(putImage(owner, "front", back, new byte[] { 1, 2 })).hasStatus(415);
-		assertThat(putImage(owner, "front", back, new byte[5 * 1024 * 1024 + 1])).hasStatus(413);
-		String both = upload(owner, "front", back, png);
-		String ready = upload(owner, "front", both, jpg);
+		assertProblem(putImage(owner, "front", initial, jpg), 412, "STALE_VERSION");
+		assertProblem(putImage(owner, "front", "bad", jpg), 412, "STALE_VERSION");
+		assertProblem(putImage(owner, "front", null, new byte[] { 1, 2 }), 415, "UNSUPPORTED_MEDIA_TYPE");
+		assertProblem(putImage(owner, "front", null, new byte[5 * 1024 * 1024 + 1]), 413, "CONTENT_TOO_LARGE");
+		String both = upload(owner, "front", null, png);
+		String ready = upload(owner, "front", null, jpg);
+		assertProblem(submit(owner, both, "stale"), 412, "STALE_VERSION");
 		assertThat(call(HttpMethod.GET, APP + "/id-images/back", owner, null)).hasStatusOk().body().isEqualTo(png);
 		assertThat(call(HttpMethod.GET, APP + "/id-images/front", owner, null)).hasContentType(MediaType.IMAGE_JPEG)
 			.body().isEqualTo(jpg);
@@ -553,7 +560,7 @@ class SellerJourneyTest {
 		assertThat(ok(submit(owner, ready, "confirm"), 201)).isEqualTo(receipt);
 		assertThat(submit(owner, ready, "another")).hasStatus(409);
 		assertThat(put(owner, "/offering", "{\"offering\":\"both\"}")).hasStatus(409);
-		assertThat(putImage(owner, "front", ready, png)).hasStatus(409);
+		assertThat(putImage(owner, "front", null, png)).hasStatus(409);
 		assertThat(call(HttpMethod.GET, APP + "/id-images/back", owner, null)).hasStatus(409);
 		assertThat(call(HttpMethod.GET, "/v1/seller/onboarding", owner, null)).hasStatusOk()
 			.bodyJson().extractingPath("$.nextAction").isEqualTo("check_status");
@@ -588,8 +595,12 @@ class SellerJourneyTest {
 	}
 
 	private MvcTestResult putImage(String token, String side, String tag, byte[] file) {
-		return mvc.put().uri(APP + "/id-images/" + side).multipart().file("file", file)
-			.header("Authorization", "Bearer " + token).header("If-Match", tag).exchange();
+		var request = mvc.put().uri(APP + "/id-images/" + side).multipart().file("file", file)
+			.header("Authorization", "Bearer " + token);
+		if (tag != null) {
+			request.header("If-Match", tag);
+		}
+		return request.exchange();
 	}
 
 	private MvcTestResult submit(String token, String tag, String key) {

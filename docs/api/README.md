@@ -76,7 +76,7 @@ The 2-try limit comes from reading A04a and A04b together: one wrong try leaves 
 
 ## ID images and submission
 
-Use the signed-in seller’s token. After reaching `documents`, load the application and send its quoted ETag in If-Match on each change. Upload one multipart `file` to `front` or `back`. JPEG and PNG up to 5 MiB and 16 megapixels each are working limits. GET a side only while editing. Reload after a failed request. Never log images or send capture metadata.
+Use the signed-in seller’s token. After reaching `documents`, upload either side without a version header. A retake replaces that side only after a successful save. A discarded camera preview has no server effect. Pass the current application ETag in If-Match for submission, register corrections and second review requests. Upload one multipart `file` to `front` or `back`. JPEG and PNG up to 5 MiB and 16 megapixels each are working limits. GET a side only while editing. Reload after a failed request. Never log images or send capture metadata.
 
 Confirmation submits immediately. POST with no body and a new Idempotency-Key. Repeat the original key and If-Match after a timeout to replay the receipt. A different key cannot create a second submission. Registration becomes read-only. A11 reads `under_review` with no estimated date until one is known. This does not activate the seller.
 
@@ -86,7 +86,7 @@ Set `CUSTIVA_MAPS_URL` to an approved Nominatim-compatible base URL with search 
 
 ## Agreement and activation
 
-Use the approved seller’s bearer token. Read the contract and pass its quoted ETag in If-Match for edits. Missing or stale headers return 428 or 412. After approval, GET or PUT `/seller/discount-selection` separately. This replaces the former contract subresource. No If-Match is needed. The latest saved choice wins and has no effect on signing, receipts, uploads or activation. V10 copies existing preferences and preserves old snapshots. The first two options take a percentage above 0 through 100 pending confirmation. The combined option takes no rate. Pricing and renewal rules remain open.
+Use the approved seller’s bearer token. Pass the current contract ETag in If-Match when signing or sending a copy for review. The header is optional for ID uploads, attaching or replacing paper copies, and deleting unsent copies. Without a header the latest permitted write wins. A stale header returns 412. Omitting a required header returns 428. After approval, GET or PUT `/seller/discount-selection` separately. This replaces the former contract subresource. No If-Match is needed. The latest saved choice wins and has no effect on signing, receipts, uploads or activation. V10 copies existing preferences and preserves old snapshots. The first two options take a percentage above 0 through 100 pending confirmation. The combined option takes no rate. Pricing and renewal rules remain open.
 
 For digital signing submit the full name, agreementVersion, refundVersion, offersVersion and agreed=true with a new Idempotency-Key. An identical retry returns the original receipt. The name is a declaration. The demo binds it to the authenticated seller and time. No automated ID matching or email delivery. A signed seller needs current terms and privacy for activation. Home grants no deal operations. Set CUSTIVA_SUPPORT_WHATSAPP only after confirming A15.
 

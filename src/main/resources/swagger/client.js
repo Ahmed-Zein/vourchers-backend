@@ -80,11 +80,11 @@ function commit(path,body,tag){
   const key=crypto.randomUUID();
   return ()=>save(path,body?.(),'POST',tag,key);
 }
-function upload(path,id,tag,file=$(id).files[0]){
+function upload(path,id,file=$(id).files[0]){
   if(!file)throw Error('Choose a file first.');
   const form=new FormData();
   form.append('file',file);
-  return save(path,form,'PUT',tag);
+  return save(path,form);
 }
 async function download(path,name){
   const file=await get(path), a=document.createElement('a');
@@ -197,7 +197,7 @@ function application({data:d,tag}){
     html+=box(`<b>${side==='front'?'Front':'Back'} · ${fix?.addressed?'Updated':saved?'Saved':'Missing'}</b>`+
       (fix?`<p>${esc(fix.reason)}</p>`:'')+
       input(side,'JPEG or PNG · up to 5 MiB','','file','accept="image/jpeg,image/png"')+
-      group(btn('Upload '+side,()=>upload(path,side,tag)),btn('Use sample '+side,async()=>upload(path,side,tag,await sample(side)),true),
+      group(btn('Upload '+side,()=>upload(path,side)),btn('Use sample '+side,async()=>upload(path,side,await sample(side)),true),
         saved?btn('Download',()=>download(path,side),true):''));
   }
   const reg=fixes.find(f=>f.target==='commercialRegisterNumber');
@@ -229,12 +229,12 @@ async function agreement(){
   if(c.consentCurrent&&['ready','copy_rejected','copy_attached'].includes(c.status)){
     html+=box('<b>Sign on paper</b><p>'+esc(c.instructions)+'</p>'+
       input('copy','Signed PDF, JPEG or PNG · up to 10 MB','','file','accept="application/pdf,image/jpeg,image/png"')+
-      btn(c.copy?'Replace copy':'Upload copy',()=>upload(paper,'copy',tag)));
+      btn(c.copy?'Replace copy':'Upload copy',()=>upload(paper,'copy')));
     if(c.status==='copy_attached'){
       html+=box(esc(c.copy.filename)+check('signed','I signed this copy')+
         group(btn('Send for review',commit(contract+'/signature-checks',()=>({
           agreementVersion:c.agreementVersion,copyId:c.copy.copyId,signedConfirmed:$('signed').checked
-        }),tag)),btn('Remove copy',()=>save(paper,undefined,'DELETE',tag),true)));
+        }),tag)),btn('Remove copy',()=>save(paper,undefined,'DELETE'),true)));
     }else{
       html+=box(`<details><summary>Sign in the app instead</summary><p>${esc(c.agreement)}</p><p>${esc(c.refundAnnex)}</p><p>${esc(c.offersAnnex)}</p>`+
         input('signer','Full name')+check('agreed','I agree to the draft and both annexes')+
