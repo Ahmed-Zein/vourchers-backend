@@ -52,7 +52,7 @@ public class ApplicationService {
 
 	public record State(UUID id, int version, String status, List<String> presentSides, Instant submittedAt,
 			Instant targetAt, String nextAction, List<Correction> corrections, String reason, String rejectionReason,
-			Instant reviewRequestUntil, boolean canRequestReview, List<String> eligibleCategories) {
+			Instant decidedAt, Instant reviewRequestUntil, boolean canRequestReview, List<String> eligibleCategories) {
 	}
 
 	public State current(SellerId seller) {
@@ -69,7 +69,7 @@ public class ApplicationService {
 			}
 			String action = app.front() == null ? "upload_front" : app.back() == null ? "upload_back" : "confirm";
 			return new State(app.id(), app.version(), "draft", sides, null, null, action, List.of(), null, null,
-					null, false, List.of());
+					null, null, false, List.of());
 		}
 		var round = rounds.get(app.attempt());
 		if (app.outcome() == Review.Outcome.PENDING) {
@@ -78,8 +78,7 @@ public class ApplicationService {
 		var review = history.current(app.attempt());
 		var fixes = rounds.corrections(app.attempt());
 		var until = Application.deadline(review, round.secondUsed());
-		String action = !fixes.isEmpty() && fixes.stream().allMatch(Correction::addressed)
-				? "resubmit" : app.nextAction();
+		String action = app.nextAction(fixes);
 		if (app.outcome() == Review.Outcome.APPROVED) {
 			action = contracts.nextAction(seller);
 		}
@@ -90,13 +89,13 @@ public class ApplicationService {
 		} : List.of();
 		return new State(app.id(), app.version(), app.outcome().name().toLowerCase(Locale.ROOT),
 				List.of("front", "back"), app.submittedAt(), null, action, fixes, review.reason(),
-				app.outcome() == Review.Outcome.REJECTED ? review.reason() : null, until,
+				app.outcome() == Review.Outcome.REJECTED ? review.reason() : null, review.at(), until,
 				until != null && clock.instant().isBefore(until), categories);
 	}
 
 	private State receipt(UUID id, Rounds.Round round) {
 		return new State(id, round.requestVersion() + 1, "under_review", List.of("front", "back"),
-				round.submittedAt(), round.targetAt(), "check_status", List.of(), null, null, null, false, List.of());
+				round.submittedAt(), round.targetAt(), "check_status", List.of(), null, null, null, null, false, List.of());
 	}
 
 	private List<Correction> requireSide(SellerOnboarding draft, Side side) {

@@ -40,11 +40,16 @@ public record Application(UUID id, int version, Image front, Image back, Instant
 		};
 	}
 
-	public String nextAction() {
+	private boolean readyToResubmit(List<Correction> fixes) {
+		return outcome == Review.Outcome.FIXES_NEEDED && !fixes.isEmpty()
+				&& fixes.stream().allMatch(Correction::addressed);
+	}
+
+	public String nextAction(List<Correction> fixes) {
 		return switch (outcome) {
 			case APPROVED -> "review_agreement";
 			case REJECTED -> "view_rejection";
-			case FIXES_NEEDED -> "correct_application";
+			case FIXES_NEEDED -> readyToResubmit(fixes) ? "resubmit" : "correct_application";
 			default -> "check_status";
 		};
 	}
@@ -69,8 +74,7 @@ public record Application(UUID id, int version, Image front, Image back, Instant
 				throw new ConflictException("REVIEW_UNAVAILABLE", "Second review is unavailable.");
 			}
 		}
-		else if (outcome != Review.Outcome.FIXES_NEEDED || fixes.isEmpty()
-				|| fixes.stream().anyMatch(fix -> !fix.addressed())) {
+		else if (!readyToResubmit(fixes)) {
 			throw new ConflictException("NOT_READY", "Address all requested corrections before resubmitting.");
 		}
 		return new Application(id, version, front, back, now, key, next, Review.Outcome.PENDING);

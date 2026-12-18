@@ -16,6 +16,7 @@ import com.custiva.hub.onboarding.OnboardingView.ShopDetailsView;
 import com.custiva.hub.onboarding.OnboardingView.WorkshopView;
 import com.custiva.hub.onboarding.domain.Branch;
 import com.custiva.hub.onboarding.domain.PersonalDetails;
+import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.ShopDetails;
 
@@ -24,9 +25,17 @@ final class OnboardingViews {
 	private OnboardingViews() {
 	}
 
-	static OnboardingView of(SellerOnboarding onboarding) {
-		return of(onboarding, onboarding.application().submitted() ? onboarding.application().nextAction()
-				: code(onboarding.currentStep()));
+	static String nextAction(SellerOnboarding onboarding, Rounds rounds) {
+		var app = onboarding.application();
+		if (!app.submitted()) {
+			return code(onboarding.currentStep());
+		}
+		return app.nextAction(app.outcome() == Review.Outcome.FIXES_NEEDED
+				? rounds.corrections(app.attempt()) : List.of());
+	}
+
+	static OnboardingView of(SellerOnboarding onboarding, Rounds rounds) {
+		return of(onboarding, nextAction(onboarding, rounds));
 	}
 
 	static OnboardingView of(SellerOnboarding onboarding, String action) {

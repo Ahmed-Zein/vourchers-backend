@@ -23,7 +23,7 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 r
 | 16 | A09b Map search | `GET /locations/search`, `GET /locations/reverse-geocode` |
 | 17 | A09c Branch address | `GET /locations/governorates`, `GET /locations/cities`, `PUT /seller/onboarding/branches/{slot}` |
 | A10a–d | Identity images | `GET /seller/application`, `PUT` or `GET /seller/application/id-images/{side}`, `POST /seller/application/submissions` |
-| A11, A12a–c, A14a/d/e | Application result | `GET /seller/application` returns progress and decisions. Correct a flagged number with PATCH on that path. Replace flagged images with PUT, then reuse submissions. POST `/seller/application/review-requests` for reconsideration. |
+| A11, A12a–c, A14a/d/e | Application result | `GET /seller/application` returns progress and the current verdict time in `decidedAt`. A12c uses `reviewRequestUntil` only for reconsideration. The fresh application date is unknown. After the last fix, Home, session, onboarding and application show `resubmit` until confirmation. Correct a flagged number with PATCH on that path. Replace flagged images with PUT, then reuse submissions. POST `/seller/application/review-requests` for reconsideration. |
 | A12a, A13 | Consent and plan | PUT `/seller/consents/{type}`, optional PUT `/seller/contract/discount-selection` |
 | A12d–f | Agreement and receipt | GET `/seller/contract`, GET `/seller/contract/document`, POST `/seller/contract/signatures` |
 | A12g–j | Paper signing | PUT or DELETE `/seller/contract/paper-copy`, POST `/seller/contract/signature-checks`. Review with the Operator queue |

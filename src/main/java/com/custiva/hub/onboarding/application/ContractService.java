@@ -215,7 +215,7 @@ public class ContractService {
 		String next = "offering";
 		if (draft != null) {
 			var app = draft.application();
-			next = OnboardingViews.of(draft).nextAction();
+			next = OnboardingViews.nextAction(draft, rounds);
 			if (app.submitted()) {
 				status = app.outcome() == Review.Outcome.PENDING ? "under_review"
 						: app.outcome().name().toLowerCase(Locale.ROOT);

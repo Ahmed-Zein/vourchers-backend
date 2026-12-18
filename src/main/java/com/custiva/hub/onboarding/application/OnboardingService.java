@@ -35,9 +35,11 @@ public class OnboardingService implements SellerOnboardings {
 
 	private final TermsConsent terms;
 	private final ContractService contracts;
+	private final Rounds rounds;
 
 	OnboardingService(SellerOnboardingRepository onboardings, Catalog catalog, Locations locations,
-			TermsConsent terms, ContractService contracts) {
+			TermsConsent terms, ContractService contracts, Rounds rounds) {
+		this.rounds = rounds;
 		this.contracts = contracts;
 		this.onboardings = onboardings;
 		this.catalog = catalog;
@@ -52,7 +54,7 @@ public class OnboardingService implements SellerOnboardings {
 		if (registration.application().outcome() == Review.Outcome.APPROVED) {
 			return OnboardingViews.of(registration, contracts.nextAction(sellerId));
 		}
-		return OnboardingViews.of(registration);
+		return OnboardingViews.of(registration, rounds);
 	}
 
 	public OnboardingView chooseOffering(SellerId sellerId, Offering offering) {
@@ -110,7 +112,7 @@ public class OnboardingService implements SellerOnboardings {
 		SellerOnboarding onboarding = load(sellerId);
 		action.accept(onboarding);
 		onboardings.save(onboarding);
-		return OnboardingViews.of(onboarding);
+		return OnboardingViews.of(onboarding, rounds);
 	}
 
 	private SellerOnboarding load(SellerId sellerId) {

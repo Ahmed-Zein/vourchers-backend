@@ -126,7 +126,12 @@ class SellerJourneyTest {
 		String staff = operatorToken();
 		ok(decision(staff, id, claim(staff, id), "decline", REJECT), 201);
 		String version = tag(owner);
+		var decided = clock.instant();
 		clock.advance(Duration.ofHours(336).minusSeconds(1));
+		String verdict = ok(call(HttpMethod.GET, APP, owner, null));
+		assertThat(java.time.Instant.parse(JsonPath.read(verdict, "$.decidedAt"))).isEqualTo(decided);
+		assertThat(java.time.Instant.parse(JsonPath.read(verdict, "$.reviewRequestUntil")))
+			.isEqualTo(decided.plus(Duration.ofDays(14)));
 		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
 			.extractingPath("$.canRequestReview").isEqualTo(true);
 		String result = ok(reconsider(owner, version, "retry"), 201);
@@ -172,6 +177,7 @@ class SellerJourneyTest {
 		String current = tag(owner);
 		assertThat(putImage(owner, "front", current, image("png"))).hasStatus(409);
 		String corrected = upload(owner, "back", current, image("png"));
+		assertSellerAction(owner, "correct_application");
 		assertThat(submit(owner, corrected, "resend")).hasStatus(409);
 		assertThat(mvc.patch().uri(APP).header("Authorization", "Bearer " + owner)
 			.header("If-Match", corrected).contentType(MediaType.APPLICATION_JSON)
@@ -180,6 +186,7 @@ class SellerJourneyTest {
 			.header("If-Match", corrected).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"commercialRegisterNumber\":\"0099\"}")).hasStatusOk().bodyJson()
 			.extractingPath("$.nextAction").isEqualTo("resubmit");
+		assertSellerAction(owner, "resubmit");
 		clock.advance(Duration.ofHours(2));
 		String response = ok(submit(owner, tag(owner), "resend"), 201);
 		assertThat(java.time.Instant.parse(JsonPath.read(response, "$.targetAt")))
@@ -198,6 +205,13 @@ class SellerJourneyTest {
 		assertThat(ok(call(HttpMethod.GET, "/v1/seller/onboarding", owner, null))).contains("review_agreement");
 		assertThat(ok(call(HttpMethod.GET, QUEUE, staff, null))).doesNotContain(next);
 		assertThat(reconsider(owner, tag(owner), "late")).hasStatus(409);
+	}
+
+	private void assertSellerAction(String owner, String expected) {
+		for (String path : java.util.List.of(APP, "/v1/seller/onboarding", "/v1/seller/home")) {
+			assertThat(call(HttpMethod.GET, path, owner, null)).hasStatusOk().bodyJson()
+				.extractingPath("$.nextAction").isEqualTo(expected);
+		}
 	}
 
 	private static final String CONTRACT = "/v1/seller/contract";

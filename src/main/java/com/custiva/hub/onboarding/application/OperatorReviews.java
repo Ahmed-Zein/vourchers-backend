@@ -82,7 +82,7 @@ public class OperatorReviews {
 		var review = history.current(id);
 		review.requireClaim(actor);
 		var copy = review.kind() == Review.Kind.PAPER_SIGNATURE ? contracts.current(review.owner()).paper().copy() : null;
-		return new Details(item(review), OnboardingViews.of(draft), rounds.history(review.owner()), copy);
+		return new Details(item(review), OnboardingViews.of(draft, rounds), rounds.history(review.owner()), copy);
 	}
 
 	public ContractService.Document evidence(UUID id, Operator actor, String item) {

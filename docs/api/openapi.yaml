@@ -895,7 +895,7 @@ paths:
       tags: [Onboarding]
       operationId: correctRegister
       summary: Correct a flagged commercial register number
-      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
+      x-screens: [A12b]
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -914,7 +914,7 @@ paths:
       tags: [Onboarding]
       operationId: getApplication
       summary: Resume the signed-in seller's application
-      x-screens: [A10a, A10b, A10c, A10d, A11]
+      x-screens: [A10a, A10b, A10c, A10d, A11, A12a, A12b, A12c]
       responses:
         '200': { $ref: '#/components/responses/ApplicationState' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -925,7 +925,7 @@ paths:
       tags: [Onboarding]
       operationId: getIdImage
       summary: Preview one side of the seller's own draft or flagged ID
-      x-screens: [A10a, A10b, A10c, A10d]
+      x-screens: [A10a, A10b, A10c, A10d, A12b]
       parameters:
         - $ref: '#/components/parameters/IdSide'
       responses:
@@ -944,7 +944,7 @@ paths:
       operationId: replaceIdImage
       summary: Save or retake one ID image in draft or when flagged
       description: JPEG or PNG, default 5 MiB per image, up to 16 megapixels. Keep the other side.
-      x-screens: [A10a, A10b, A10c, A10d]
+      x-screens: [A10a, A10b, A10c, A10d, A12b]
       parameters:
         - $ref: '#/components/parameters/IdSide'
         - $ref: '#/components/parameters/IfMatch'
@@ -974,7 +974,7 @@ paths:
       operationId: submitApplication
       summary: Submit a draft or resend after addressing all flagged items
       description: No body. Reuse the original key and version to replay a successful confirmation.
-      x-screens: [A10c, A11]
+      x-screens: [A10c, A11, A12b]
       parameters:
         - $ref: '#/components/parameters/IfMatch'
         - in: header
@@ -1115,7 +1115,7 @@ paths:
       tags: [Onboarding]
       operationId: requestSecondReview
       summary: Request one reconsideration before the 336-hour cutoff
-      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
+      x-screens: [A12c, A11]
       description: Replay with the original key and application ETag. A second rejection never restarts the deadline.
       parameters:
         - $ref: '#/components/parameters/IfMatch'
@@ -1744,7 +1744,7 @@ components:
       properties:
         nextAction:
           type: string
-          enum: [offering, seller_type, shop_details, personal_details, branches, documents, check_status, correct_application, view_rejection, review_agreement, renew_consent, home, send_copy, check_signature, replace_copy]
+          enum: [offering, seller_type, shop_details, personal_details, branches, documents, check_status, correct_application, resubmit, view_rejection, review_agreement, renew_consent, home, send_copy, check_signature, replace_copy]
         currentStep:
           description: First unfinished step
           $ref: '#/components/schemas/OnboardingStep'
@@ -1863,6 +1863,7 @@ components:
                 properties:
                   addressed: { type: boolean }
         reason: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time, description: Time of the current application verdict. }
         rejectionReason: { type: [string, 'null'] }
         reviewRequestUntil: { type: [string, 'null'], format: date-time }
         canRequestReview: { type: boolean }
