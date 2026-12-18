@@ -23,6 +23,7 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -68,13 +69,14 @@ class LocalOperatorLogin {
 
 	@Bean
 	@Order(2)
-	SecurityFilterChain staff(HttpSecurity http) throws Exception {
+	SecurityFilterChain staff(HttpSecurity http, AuthenticationEntryPoint unauthorized) throws Exception {
 		// A separate signing key prevents the local seller JWT secret from granting staff privileges.
 		var decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
 		return http.securityMatcher("/v1/operator/**").csrf(AbstractHttpConfigurer::disable)
 			.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(a -> a.anyRequest().authenticated())
-			.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.decoder(decoder))).build();
+			.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.decoder(decoder)).authenticationEntryPoint(unauthorized))
+			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized)).build();
 	}
 
 }

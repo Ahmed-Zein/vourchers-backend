@@ -32,7 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/seller/application")
-class ApplicationController extends VersionedController {
+class ApplicationController {
 
 	private final ApplicationService applications;
 	private final IdImageValidator images;
@@ -58,7 +58,7 @@ class ApplicationController extends VersionedController {
 	ResponseEntity<State> replace(@AuthenticationPrincipal Jwt token, @PathVariable Side side,
 			@RequestHeader(name = "If-Match", required = false) String tag,
 			@RequestPart(name = "file", required = false) MultipartFile file) throws IOException {
-		return response(applications.replace(SellerId.of(token.getSubject()), side, version(tag), images.read(file)),
+		return response(applications.replace(SellerId.of(token.getSubject()), side, RequestConditions.version(tag), images.read(file)),
 				HttpStatus.OK);
 	}
 
@@ -66,7 +66,7 @@ class ApplicationController extends VersionedController {
 	ResponseEntity<State> submit(@AuthenticationPrincipal Jwt token,
 			@RequestHeader(name = "If-Match", required = false) String tag,
 			@RequestHeader(name = "Idempotency-Key", required = false) String key) {
-		return response(applications.submit(SellerId.of(token.getSubject()), version(tag), key(key), false),
+		return response(applications.submit(SellerId.of(token.getSubject()), RequestConditions.version(tag), RequestConditions.requestKey(key), false),
 				HttpStatus.CREATED);
 	}
 
@@ -74,7 +74,7 @@ class ApplicationController extends VersionedController {
 	ResponseEntity<State> reconsider(@AuthenticationPrincipal Jwt token,
 			@RequestHeader(name = "If-Match", required = false) String tag,
 			@RequestHeader(name = "Idempotency-Key", required = false) String key) {
-		return response(applications.submit(SellerId.of(token.getSubject()), version(tag), key(key), true),
+		return response(applications.submit(SellerId.of(token.getSubject()), RequestConditions.version(tag), RequestConditions.requestKey(key), true),
 				HttpStatus.CREATED);
 	}
 
@@ -84,7 +84,7 @@ class ApplicationController extends VersionedController {
 		if (input.size() != 1 || !(input.get("commercialRegisterNumber") instanceof String number)) {
 			throw new InvalidFieldException("commercialRegisterNumber", "INVALID", "Send only the corrected number.");
 		}
-		return response(applications.correctRegister(SellerId.of(token.getSubject()), version(tag), number),
+		return response(applications.correctRegister(SellerId.of(token.getSubject()), RequestConditions.version(tag), number),
 				HttpStatus.OK);
 	}
 

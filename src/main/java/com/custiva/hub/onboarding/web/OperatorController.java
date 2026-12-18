@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("local")
 @RestController
 @RequestMapping("/operator/reviews")
-class OperatorController extends VersionedController {
+class OperatorController {
 
 	private final OperatorReviews reviews;
 	private final boolean evidence;
@@ -84,8 +84,8 @@ class OperatorController extends VersionedController {
 			@Valid @RequestBody Verdict verdict) {
 		List<Correction> fixes = verdict.corrections() == null ? List.of() : verdict.corrections().stream()
 			.map(f -> new Correction(f.target(), f.reason().strip(), false)).toList();
-		int expected = version(tag);
-		var receipt = reviews.decide(id, actor(jwt), expected, key(key), verdict.outcome(), verdict.reason(), fixes);
+		int expected = RequestConditions.version(tag);
+		var receipt = reviews.decide(id, actor(jwt), expected, RequestConditions.requestKey(key), verdict.outcome(), verdict.reason(), fixes);
 		return ResponseEntity.status(HttpStatus.CREATED).eTag("\"" + (expected + 1) + "\"").body(receipt);
 	}
 

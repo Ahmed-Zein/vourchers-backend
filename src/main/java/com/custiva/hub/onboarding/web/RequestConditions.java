@@ -7,9 +7,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
-abstract class VersionedController {
+@org.springframework.core.annotation.Order(0)
+@org.springframework.web.bind.annotation.RestControllerAdvice(basePackageClasses = ApplicationController.class)
+class RequestConditions {
 
-	static String key(String value) {
+	static String requestKey(String value) {
 		if (value == null || value.isBlank() || value.length() > 128) {
 			throw new InvalidFieldException("Idempotency-Key", "INVALID", "Supply a key of 1 to 128 characters.");
 		}
@@ -36,7 +38,7 @@ abstract class VersionedController {
 
 	@ExceptionHandler(ApplicationService.StaleVersion.class)
 	ProblemDetail stale() {
-		return Problems.of(HttpStatus.PRECONDITION_FAILED, "STALE_VERSION", "Reload the application.");
+		return Problems.of(HttpStatus.PRECONDITION_FAILED, "STALE_VERSION", "Reload the latest record.");
 	}
 
 }

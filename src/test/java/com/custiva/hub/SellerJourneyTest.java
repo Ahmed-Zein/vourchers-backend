@@ -60,7 +60,7 @@ class SellerJourneyTest {
 	void staffAndSellerAuthenticationAreSeparate() {
 		assertThat(post("/v1/auth/operator", "{\"password\":\"wrong\"}")).hasStatus(401);
 		assertThat(call(HttpMethod.GET, APP, operatorToken(), null)).hasStatus(401);
-		assertThat(call(HttpMethod.GET, "/v1/operator/reviews", token(signUp()), null)).hasStatus(401);
+		assertProblem(call(HttpMethod.GET, "/v1/operator/reviews", token(signUp()), null), 401, "UNAUTHORIZED");
 	}
 
 	private static final String QUEUE = "/v1/operator/reviews";

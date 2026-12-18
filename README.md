@@ -21,9 +21,11 @@ Swagger UI is at `http://localhost:8080/swagger-ui.html`, in the `local` profile
 ./mvnw verify   # build and all tests; starts its own PostgreSQL
 ```
 
-## Registration through A11
+## Registration and application review through A12c
 
-See the [screen map](docs/api/README.md) for draft resume, ID uploads, confirmation and status. The review service stores each submission, claim and decision as a separate version in PostgreSQL. Seller status reads use the attempt ID and authenticated seller. Only trusted staff code may construct Operator grants. Never bind them from JSON. Phase 4 will connect staff authentication and review routes.
+See the [screen map](docs/api/README.md) for draft resume, ID uploads, confirmation and status. The review service stores each submission, claim and decision as a separate version in PostgreSQL. The authenticated seller sees only their own application. Staff grants come from the server.
+
+For the local demo, set `CUSTIVA_OPERATOR_PASSWORD` to a separate random password of at least 16 characters before starting the server. POST to `/v1/auth/operator` with a JSON password. Use that session for the [review queue and decisions](docs/api/README.md). Set `CUSTIVA_OPERATOR_EVIDENCE=false` to test a reviewer who cannot open images. Staff login and review routes are disabled outside local. The local message stub records a prompt after commit. It sends no SMS.
 
 ID uploads require a private directory and encryption key. Without them uploads return 503. Use synthetic fixtures only. For a local shell, create a private key once and reuse it across restarts.
 

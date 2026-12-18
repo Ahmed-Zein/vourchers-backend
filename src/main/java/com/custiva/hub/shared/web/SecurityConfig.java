@@ -19,13 +19,17 @@ import org.springframework.security.web.SecurityFilterChain;
 class SecurityConfig {
 
 	@Bean
-	SecurityFilterChain api(HttpSecurity http, JsonMapper json) throws Exception {
-		AuthenticationEntryPoint unauthorized = (request, response, ex) -> {
+	AuthenticationEntryPoint unauthorized(JsonMapper json) {
+		return (request, response, ex) -> {
 			response.setStatus(HttpStatus.UNAUTHORIZED.value());
 			response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
 			json.writeValue(response.getOutputStream(),
 					Problems.of(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Sign in to continue."));
 		};
+	}
+
+	@Bean
+	SecurityFilterChain api(HttpSecurity http, AuthenticationEntryPoint unauthorized) throws Exception {
 		// CSRF is off because requests authenticate with a bearer token, never a cookie.
 		return http.csrf(AbstractHttpConfigurer::disable)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

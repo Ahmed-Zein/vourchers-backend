@@ -12,7 +12,8 @@ public record Correction(String target, String reason, boolean addressed) {
 	private static final Set<String> TARGETS = Set.of("front", "back", REGISTER);
 
 	public static void validate(Review.Outcome outcome, List<Correction> fixes) {
-		if ((outcome == Review.Outcome.FIXES_NEEDED) != !fixes.isEmpty()) {
+		boolean needsFixes = outcome == Review.Outcome.FIXES_NEEDED;
+		if (needsFixes != (fixes.size() > 0)) {
 			throw invalid();
 		}
 		var distinct = new HashSet<String>();

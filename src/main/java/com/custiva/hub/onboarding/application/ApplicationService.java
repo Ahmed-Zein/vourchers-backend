@@ -172,17 +172,13 @@ public class ApplicationService {
 		var draft = locked(seller);
 		var app = draft.application();
 		checkVersion(app, version);
-		appRequireSubmitted(app);
+		if (!app.submitted()) {
+			throw notReady();
+		}
 		draft.correctRegister(number, rounds.corrections(app.attempt()));
 		rounds.address(app.attempt(), Correction.REGISTER);
 		drafts.save(draft);
 		return current(seller);
-	}
-
-	private static void appRequireSubmitted(Application app) {
-		if (!app.submitted()) {
-			throw notReady();
-		}
 	}
 
 	public State submit(SellerId seller, int version, String key, boolean reconsider) {

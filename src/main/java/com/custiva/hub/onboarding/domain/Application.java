@@ -1,14 +1,14 @@
 package com.custiva.hub.onboarding.domain;
 
-import java.time.Instant;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import com.custiva.hub.shared.domain.ConflictException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
 
-/** A10 draft and its single A11 submission. Version follows the entire registration. */
+/** One application with a separate attempt for each review. Version follows the entire registration. */
 public record Application(UUID id, int version, Image front, Image back, Instant submittedAt, String submissionKey,
 		UUID attempt, Review.Outcome outcome) {
 
