@@ -22,7 +22,7 @@ final class AuthMessages {
 	record OtpRequest(@NotNull OtpChallenge.Purpose purpose, @NotNull String phone, String acceptedTermsVersion) {
 	}
 
-	record VerifyRequest(@NotNull @Pattern(regexp = "\\d{6}") String code) {
+	record VerifyRequest(@NotNull @Pattern(regexp = "\\d{4}") String code) {
 	}
 
 	record ResendRequest(@NotNull OtpChannel channel) {

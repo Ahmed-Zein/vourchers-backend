@@ -2,34 +2,31 @@ package com.custiva.hub.identity.infrastructure;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.HexFormat;
 
 import com.custiva.hub.identity.application.IdentityProperties;
 import com.custiva.hub.identity.application.OtpCodes;
-import com.custiva.hub.identity.domain.OtpChallenge;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.stereotype.Component;
 
-/** Keyed, because all six-digit codes can be hashed in an instant if only the database leaks. */
+/** Keyed, because all four-digit codes can be hashed in an instant if only the database leaks. */
 @Component
 class HmacOtpCodes implements OtpCodes {
 
-	private final SecureRandom random = new SecureRandom();
-
 	private final SecretKeySpec key;
 
-	HmacOtpCodes(IdentityProperties properties) {
+	private final OtpGenerator generator;
+
+	HmacOtpCodes(IdentityProperties properties, OtpGenerator generator) {
+		this.generator = generator;
 		this.key = new SecretKeySpec(properties.otpSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
 	}
 
 	@Override
 	public String generate() {
-		return random.ints(OtpChallenge.CODE_LENGTH, 0, 10)
-			.collect(StringBuilder::new, StringBuilder::append, StringBuilder::append)
-			.toString();
+		return generator.generate();
 	}
 
 	@Override

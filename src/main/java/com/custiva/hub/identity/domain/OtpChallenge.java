@@ -12,7 +12,7 @@ import com.custiva.hub.shared.domain.NotFoundException;
 /** Aggregate root: proof that someone controls a phone. Only a hash of the code is kept. */
 public class OtpChallenge {
 
-	public static final int CODE_LENGTH = 6;
+	public static final int CODE_LENGTH = 4;
 
 	public static final int MAX_ATTEMPTS = 2;
 

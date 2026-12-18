@@ -7,7 +7,7 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It was derived from the 24 
 | Image | Screen | Calls |
 |---|---|---|
 | 1-3 | A01a-c Onboarding slides | None (static) |
-| 4 | A01d Welcome | `POST /auth/google` |
+| 4 | A01d Welcome | Local email/password sign-up and sign-in. Google deferred |
 | 5 | A02 Sign in | `POST /auth/otp/challenges` (`sign_in`) |
 | 6 | A03 Add phone number | `GET /legal-documents/seller_terms`, `POST /auth/otp/challenges` (`sign_up`) |
 | 7-9 | A04a-c Verify code | `POST /auth/otp/challenges/{id}/verify`, `POST .../resend` |
@@ -22,6 +22,11 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It was derived from the 24 
 | 15, 18 | A09a, A09d Branches | `GET /seller/onboarding`, `POST /seller/onboarding/branches/confirm` |
 | 16 | A09b Map search | `GET /locations/search`, `GET /locations/reverse-geocode` |
 | 17 | A09c Branch address | `GET /locations/governorates`, `GET /locations/cities`, `PUT /seller/onboarding/branches/{slot}` |
+| A10a–d | Identity images | Phase 2 encrypted storage only. Seller upload and submission follow in Phase 3 |
+| A11, A12a–c, A14a/d/e | Application result | Internal review history and owner status. Operator and seller actions follow in Phase 4 |
+| A12d–j, A13, A14b/c | Agreement and paper check | Separate paper review history. Signing and home follow in Phase 5 |
+
+Phase 2 adds no HTTP calls. Review ownership comes from the submitted record. Only a designated Operator with the relevant grant and claim may decide or read submitted evidence. The seller sees the saved result without internal reviewer details. A returned paper copy leaves the application verdict intact.
 
 `GET /seller/onboarding` also resumes a half-finished registration at any step.
 
@@ -32,15 +37,15 @@ These exist only in the `local` profile, so the apps can be built before Google 
 - `POST /auth/password/sign-up` and `POST /auth/password/sign-in`: email and password instead of Google. They return the same `Session`.
 - `GET /auth/otp/codes/{phone}`: the last code sent to a phone, for A04.
 
-## Open questions
+## Decisions and open questions
 
 Each row says what the contract does today, so work can start before it is answered.
 
 | # | The design says | The contract assumes |
 |---|---|---|
-| 1 | The text says 6-digit code; A04 draws 4 boxes | 6 digits |
+| 1 | The text says 6-digit code; A04 draws 4 boxes | 4 digits, fixed to 1234 locally until Twilio integration |
 | 2 | A04a's correct code leads to A05, even for a returning seller | Route by `onboarding.currentStep`; a finished seller goes to the app home |
-| 3 | Google sign-up skips phone and terms ("to be confirmed") | Allowed. Phone stays null; terms are accepted at A08. Nothing collects the phone later |
+| 3 | Deferred Google sign-up skips phone and terms ("to be confirmed") | Allowed. Phone stays null; terms are accepted at A08. Nothing collects the phone later |
 | 4 | Tax card and commercial register are required for everyone, including individuals working from home; A06 says documents depend on type | Required for everyone, as drawn |
 | 5 | "Both" sellers still see one shop details form, chosen by seller type | One form, so a "Both" individual seller never says what they teach |
 | 6 | A05 says the offering limits seller types; A06 shows all five and gives no mapping | Market: individual, business owner, maker. Educational & services: educator, institution, maker. Both: all. Defined in `SellerType` |

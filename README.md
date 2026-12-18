@@ -10,7 +10,7 @@ Needs JDK 25 and Docker.
 ./mvnw spring-boot:run
 ```
 
-This uses the `local` profile: it starts PostgreSQL from `compose.yaml`, applies the migrations, and needs no Google or SMS setup. Sign in with email and password, or use the phone flow and read the code from `GET /v1/auth/otp/codes/{phone}` (also in the log). These endpoints do not exist in other profiles. The API is at `http://localhost:8080/v1`.
+This uses the `local` profile: it starts PostgreSQL from `compose.yaml`, applies the migrations, and needs no Google or SMS setup. Sign in with email and password, or use the phone flow and use fixed code `1234` locally. You can also read it from `GET /v1/auth/otp/codes/{phone}` (also in the log). These endpoints do not exist in other profiles. The API is at `http://localhost:8080/v1`.
 
 Swagger UI is at `http://localhost:8080/swagger-ui.html`, in the `local` profile only. To call protected endpoints:
 
@@ -20,6 +20,20 @@ Swagger UI is at `http://localhost:8080/swagger-ui.html`, in the `local` profile
 ```sh
 ./mvnw verify   # build and all tests; starts its own PostgreSQL
 ```
+
+## Phase 2 internal services
+
+No new HTTP endpoints. The review service stores each submission, claim and decision as a separate version in PostgreSQL. Seller status reads use the attempt ID and authenticated seller. Only trusted staff code may construct Operator grants. Never bind them from JSON. Phase 4 will connect staff authentication and review routes.
+
+The disk store is optional until Phase 3. To enable it for synthetic fixtures, supply both settings to the process.
+
+| Setting | Value |
+|---|---|
+| `CUSTIVA_EVIDENCE_DIRECTORY` | Private POSIX directory outside the repository and web root |
+| `CUSTIVA_EVIDENCE_KEY` | Base64 encoding of 32 random bytes, stored separately from files and authentication secrets |
+| `CUSTIVA_EVIDENCE_KEY_VERSION` | Positive integer, defaults to 1 |
+
+The store uses one active key. Keep it stable across restarts. Replacing it makes previous files unreadable without the old key. Before using real documents, settle retention and key rotation. Upload validation and binding file references to the submitted case belong to the upload workflow. Never pass a caller-supplied file reference directly to the store.
 
 ## Outside local
 

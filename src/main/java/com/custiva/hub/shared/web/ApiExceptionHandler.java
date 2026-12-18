@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.custiva.hub.shared.domain.ConflictException;
+import com.custiva.hub.shared.domain.ForbiddenException;
 import com.custiva.hub.shared.domain.InvalidFieldException;
 import com.custiva.hub.shared.domain.NotFoundException;
 import com.custiva.hub.shared.domain.RateLimitedException;
@@ -35,6 +36,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+	@ExceptionHandler
+	ProblemDetail handle(ForbiddenException ex) {
+		return Problems.of(HttpStatus.FORBIDDEN, ex.code(), ex.getMessage());
+	}
 
 	record FieldError(String field, String code, String message) {
 	}

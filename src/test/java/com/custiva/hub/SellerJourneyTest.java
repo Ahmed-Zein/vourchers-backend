@@ -91,7 +91,7 @@ class SellerJourneyTest {
 	@Test
 	void wrongCodesAreCountedAcrossRequests() {
 		String challenge = ok(requestCode("sign_up"), 201);
-		String wrong = latestCode().equals("000000") ? "000001" : "000000";
+		String wrong = "0000";
 
 		assertProblem(verify(challenge, "12"), 422, "VALIDATION_FAILED");
 		MvcTestResult first = verify(challenge, wrong);
@@ -209,7 +209,8 @@ class SellerJourneyTest {
 		assertProblem(call(HttpMethod.GET, "/v1/auth/otp/codes/" + phone, null, null), 404, "OTP_CODE_NOT_FOUND");
 		assertProblem(call(HttpMethod.GET, "/v1/auth/otp/codes/123", null, null), 422, "VALIDATION_FAILED");
 		String challenge = ok(requestCode("sign_up"), 201);
-		assertThat(latestCode()).matches("\\d{6}");
+		assertThat(latestCode()).isEqualTo("1234");
+		assertProblem(verify(challenge, "123456"), 422, "VALIDATION_FAILED");
 		ok(verify(challenge, latestCode()));
 	}
 
