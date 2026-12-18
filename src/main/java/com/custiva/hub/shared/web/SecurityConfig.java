@@ -31,6 +31,7 @@ class SecurityConfig {
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(requests -> requests.dispatcherTypeMatchers(DispatcherType.ERROR)
 				.permitAll()
+				.requestMatchers("/v1/operator/**").denyAll()
 				.requestMatchers(HttpMethod.POST, "/v1/auth/**")
 				.permitAll()
 				.requestMatchers(HttpMethod.GET, "/v1/legal-documents/**", "/v1/catalog/**", "/v1/locations/countries",

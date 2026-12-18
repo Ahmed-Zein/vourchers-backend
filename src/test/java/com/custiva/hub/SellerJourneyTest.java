@@ -43,12 +43,25 @@ class SellerJourneyTest {
 
 	@org.springframework.test.context.DynamicPropertySource
 	static void storage(org.springframework.test.context.DynamicPropertyRegistry registry) {
+		registry.add("custiva.operator.password", () -> "synthetic-local-password");
 		registry.add("custiva.evidence.directory", () -> evidence.toString());
 		registry.add("custiva.evidence.key", () -> java.util.Base64.getEncoder().encodeToString(new byte[32]));
 	}
 
 	@Autowired
 	org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+	private String operatorToken() {
+		String body = ok(post("/v1/auth/operator", "{\"password\":\"synthetic-local-password\"}"));
+		return JsonPath.read(body, "$.accessToken");
+	}
+
+	@Test
+	void staffAndSellerAuthenticationAreSeparate() {
+		assertThat(post("/v1/auth/operator", "{\"password\":\"wrong\"}")).hasStatus(401);
+		assertThat(call(HttpMethod.GET, APP, operatorToken(), null)).hasStatus(401);
+		assertThat(call(HttpMethod.GET, "/v1/operator/reviews", token(signUp()), null)).hasStatus(401);
+	}
 
 	private static final String APP = "/v1/seller/application";
 

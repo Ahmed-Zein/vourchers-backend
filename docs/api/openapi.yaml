@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Custiva Seller Onboarding API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Contract derived from the seller onboarding screens A01a-A11.
     See README.md for the screen-to-endpoint map and open questions.
@@ -30,6 +30,37 @@ tags:
   - name: Onboarding
 
 paths:
+  /auth/operator:
+    post:
+      tags: [Auth]
+      operationId: localOperatorLogin
+      summary: Sign in as the single local review Operator
+      description: Requires a configured local password. The short-lived bearer token works only on Operator routes.
+      security: []
+      x-profile: local
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password, writeOnly: true }
+      responses:
+        '200':
+          description: Staff session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, expiresAt]
+                properties:
+                  accessToken: { type: string }
+                  expiresAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /auth/otp/challenges:
     post:
       tags: [Auth]

@@ -30,6 +30,10 @@ Review ownership comes from the submitted record. Only a designated Operator wit
 
 `GET /seller/onboarding` also resumes a half-finished registration at any step.
 
+## Operator access for A11 and A12
+
+Figma describes the seller outcomes. The local server provides one staff identity. Set `CUSTIVA_OPERATOR_PASSWORD` to a separate random value of at least 16 characters. Without it, login is disabled. POST `/auth/operator` with a JSON password and use the returned bearer token on Operator routes only. It expires in 15 minutes or on restart. Seller credentials cannot grant staff access. Leave production staff authentication disabled until an identity provider is agreed.
+
 ## Local sign-in
 
 These exist only in the `local` profile, so the apps can be built before Google and SMS are set up:
