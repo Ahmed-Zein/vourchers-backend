@@ -1,6 +1,7 @@
 package com.custiva.hub.onboarding.infrastructure;
 
 import com.custiva.hub.onboarding.application.Rounds;
+import com.custiva.hub.onboarding.domain.Contract;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -8,6 +9,12 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Component
 @Profile("local")
 class LocalDecisionMessages {
+
+	@TransactionalEventListener
+	void signed(Contract.Receipt receipt) {
+		System.getLogger(getClass().getName()).log(System.Logger.Level.INFO,
+				"Local signed-copy message for receipt {0}. Open My contract.", receipt.reference());
+	}
 
 	@TransactionalEventListener
 	void afterCommit(Rounds.Decision decision) {

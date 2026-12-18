@@ -18,6 +18,7 @@ import com.custiva.hub.shared.domain.InvalidFieldException;
 import com.custiva.hub.shared.domain.SellerId;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,11 +34,13 @@ public class ContractService {
 	private final Rounds rounds;
 	private final ReviewService reviews;
 	private final String supportNumber;
+	private final ApplicationEventPublisher events;
 
 	ContractService(SellerOnboardingRepository sellers, Contracts contracts, TermsConsent consent, Clock clock,
-			EvidenceFiles files, Rounds rounds, ReviewService reviews,
+			EvidenceFiles files, Rounds rounds, ReviewService reviews, ApplicationEventPublisher events,
 			@Value("${custiva.support.whatsapp:}") String supportNumber) {
 		this.sellers = sellers;
+		this.events = events;
 		this.files = files;
 		this.rounds = rounds;
 		this.reviews = reviews;
@@ -108,6 +111,7 @@ public class ContractService {
 		var current = version(seller, expected);
 		var updated = current.select(choice);
 		if (current != updated) {
+			discardReturnedFile(current);
 			contracts.append(seller, updated, "discount", null);
 		}
 		return view(draft, updated);
@@ -125,9 +129,18 @@ public class ContractService {
 			return view(draft, signed);
 		}
 		consent.checkConsent(seller, null, null);
-		var signed = version(seller, expected).sign(input, clock.instant());
+		var current = version(seller, expected);
+		var signed = current.sign(input, clock.instant());
+		discardReturnedFile(current);
 		contracts.append(seller, signed, "digital", key);
+		events.publishEvent(signed.receipt());
 		return view(draft, signed);
+	}
+
+	private void discardReturnedFile(Contract current) {
+		if (current.paper() != null) {
+			files.replace(current.paper().file(), null);
+		}
 	}
 
 	public record Upload(String name, String type, byte[] bytes, int pages) {
@@ -214,6 +227,14 @@ public class ContractService {
 				active = contract.active(current);
 				next = contract.nextAction(current);
 				actions.add("view_contract");
+				if (current && ("ready".equals(contractStatus) || "copy_rejected".equals(contractStatus))) {
+					actions.add("sign_digital");
+					actions.add("attach_copy");
+				}
+				if ("copy_attached".equals(contractStatus)) {
+					actions.add("remove_copy");
+					actions.add("replace_copy");
+				}
 			}
 		}
 		if (!actions.contains(next)) {

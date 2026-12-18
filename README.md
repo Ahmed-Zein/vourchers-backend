@@ -21,7 +21,7 @@ Swagger UI is at `http://localhost:8080/swagger-ui.html`, in the `local` profile
 ./mvnw verify   # build and all tests; starts its own PostgreSQL
 ```
 
-## Registration and application review through A12c
+## Seller registration, review and signing
 
 See the [screen map](docs/api/README.md) for draft resume, ID uploads, confirmation and status. The review service stores each submission, claim and decision as a separate version in PostgreSQL. The authenticated seller sees only their own application. Staff grants come from the server.
 
@@ -39,7 +39,7 @@ export CUSTIVA_EVIDENCE_DIRECTORY="$HOME/.local/share/custiva/evidence"
 ./mvnw spring-boot:run
 ```
 
-Set `CUSTIVA_MAPS_URL` to the approved geocoder base URL for A09. Without it, address lookup returns 503 and manual pins still work. The multipart limits default to 5 MiB per image and 6 MiB per request. Keep `CUSTIVA_ID_REQUEST_LIMIT` larger than `CUSTIVA_ID_IMAGE_LIMIT` to include multipart headers.
+Set `CUSTIVA_MAPS_URL` to the approved geocoder base URL for A09. Without it, address lookup returns 503 and manual pins still work. ID images default to 5 MiB each under `CUSTIVA_ID_IMAGE_LIMIT`. Paper attachments accept PDF, JPEG or PNG up to 10 MB. The servlet accepts up to 10 MiB per file and 11 MiB including headers.
 
 | Setting | Value |
 |---|---|
@@ -48,6 +48,12 @@ Set `CUSTIVA_MAPS_URL` to the approved geocoder base URL for A09. Without it, ad
 | `CUSTIVA_EVIDENCE_KEY_VERSION` | Positive integer, defaults to 1 |
 
 The store uses one active key. Keep it stable across restarts. Replacing it makes previous files unreadable without the old key. Before using real documents, settle retention and key rotation. The server validates the actual image and binds both references to the authenticated seller. Never pass a caller-supplied file reference directly to the store.
+
+## Signing and home
+
+The local agreement and annexes are draft fixtures. Use the [signing flow](docs/api/README.md) with synthetic names and files. In-app signing produces a PDF receipt. This is a demo record of assent, without a certificate or identity check. For non-Latin names, install DejaVu Sans or set the JVM property `custiva.pdf.font` to a TrueType font with the required characters.
+
+Use `CUSTIVA_OPERATOR_PAPER_CHECKS=false` to remove signature review permission. Paper signing requires encrypted storage. The app shows a 24-hour review target. Approval activates the seller if consent is current. A returned copy can be replaced or followed by in-app signing. Metrics are unknown, support is optional and deal operations are disabled.
 
 ## Outside local
 
@@ -58,10 +64,12 @@ The store uses one active key. Keep it stable across restarts. Replacing it make
 | `CUSTIVA_OTP_SECRET` | Keys the stored code hashes; 32+ characters |
 | `CUSTIVA_GOOGLE_CLIENT_IDS` | Comma-separated; empty disables Google sign-in |
 
-Two things must be added before any real deployment:
+Before onboarding real sellers, resolve the remaining integrations and approvals.
 
 - An `OtpSender` for a real SMS/voice provider. Without one the app does not start outside `local`.
 - The real Seller Terms and Privacy Policy, as a migration into `legal_document`. Without them nobody can sign up.
+- Approved agreement and annex versions in `agreement_template`, confirmed signing evidence and delivery rules.
+- Production Operator authentication, access policies and retention rules for identity and contract files.
 
 ## API
 

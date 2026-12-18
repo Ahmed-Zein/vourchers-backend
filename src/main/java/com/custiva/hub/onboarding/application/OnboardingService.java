@@ -12,6 +12,7 @@ import com.custiva.hub.onboarding.SellerOnboardings;
 import com.custiva.hub.onboarding.domain.Branch;
 import com.custiva.hub.onboarding.domain.Offering;
 import com.custiva.hub.onboarding.domain.PersonalDetails;
+import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.SellerOnboardingRepository;
 import com.custiva.hub.onboarding.domain.SellerType;
@@ -48,7 +49,7 @@ public class OnboardingService implements SellerOnboardings {
 	@Transactional(readOnly = true)
 	public OnboardingView currentState(SellerId sellerId) {
 		var registration = load(sellerId);
-		if (registration.application().outcome() == com.custiva.hub.onboarding.domain.Review.Outcome.APPROVED) {
+		if (registration.application().outcome() == Review.Outcome.APPROVED) {
 			return OnboardingViews.of(registration, contracts.nextAction(sellerId));
 		}
 		return OnboardingViews.of(registration);

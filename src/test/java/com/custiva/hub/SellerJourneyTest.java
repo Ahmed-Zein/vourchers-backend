@@ -310,6 +310,8 @@ class SellerJourneyTest {
 		assertThat(ok(sendPaper(owner, "paper", copy), 201)).isEqualTo(receipt);
 		assertThat(java.time.Instant.parse(JsonPath.read(receipt, "$.targetAt")))
 			.isEqualTo(clock.instant().plus(Duration.ofHours(24)));
+		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.nextAction").isEqualTo("check_signature");
 		String tag = pending.getResponse().getHeader("ETag");
 		assertThat(attach(owner, tag, image("jpeg"))).hasStatus(409);
 		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE)).hasStatus(409);
@@ -362,6 +364,8 @@ class SellerJourneyTest {
 		assertThat(call(HttpMethod.GET, "/v1/seller/home", owner, null)).hasStatusOk()
 			.bodyJson().extractingPath("$.active").isEqualTo(true);
 		assertThat(ok(call(HttpMethod.GET, CONTRACT, owner, null))).contains("signed", "paper", "Sarah Ahmed");
+		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.nextAction").isEqualTo("home");
 		assertThat(call(HttpMethod.GET, CONTRACT + "/document", owner, null)).hasContentType(MediaType.IMAGE_JPEG)
 			.body().isEqualTo(image("jpeg"));
 	}

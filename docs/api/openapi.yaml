@@ -1012,7 +1012,7 @@ paths:
     put:
       tags: [Reviews]
       operationId: claimReview
-      summary: Claim one pending application or resume your claim
+      summary: Claim a pending application or paper check or resume your claim
       x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       parameters:
         - $ref: '#/components/parameters/ReviewId'
@@ -1083,7 +1083,7 @@ paths:
       operationId: decideApplication
       summary: Decide the claimed version once
       x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
-      description: Use the review ETag. Send each correction target once with an individual reason. Repeat the key and body for a retry.
+      description: Use the review ETag. For application fixes send each correction target once with an individual reason. For a paper check use signed or copy_rejected. Repeat the key and body for a retry.
       parameters:
         - $ref: '#/components/parameters/ReviewId'
         - $ref: '#/components/parameters/IfMatch'
@@ -1157,7 +1157,7 @@ paths:
       operationId: getContract
       summary: Review your agreement after application approval
       x-screens: [A12a, A12d, A12e, A12f, A13]
-      description: Read-only. Renew any outdated consent before signing. The contract ETag applies to changes.
+      description: Read-only. Renew any outdated consent before signing. Digital receipts use the signing time. Paper receipts use the acceptance time. The contract ETag applies to changes.
       responses:
         '200':
           description: Review your agreement after application approval

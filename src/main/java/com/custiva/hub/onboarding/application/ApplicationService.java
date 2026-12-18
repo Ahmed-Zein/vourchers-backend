@@ -32,13 +32,15 @@ public class ApplicationService {
 	private final SellerOnboardingRepository drafts;
 	private final EvidenceFiles files;
 	private final TermsConsent consent;
+	private final ContractService contracts;
 	private final ReviewService reviews;
 	private final Rounds rounds;
 	private final ReviewHistory history;
 	private final Clock clock;
 
 	ApplicationService(SellerOnboardingRepository drafts, EvidenceFiles files, TermsConsent consent,
-			ReviewService reviews, Rounds rounds, ReviewHistory history, Clock clock) {
+			ReviewService reviews, Rounds rounds, ReviewHistory history, Clock clock, ContractService contracts) {
+		this.contracts = contracts;
 		this.history = history;
 		this.drafts = drafts;
 		this.files = files;
@@ -78,6 +80,9 @@ public class ApplicationService {
 		var until = Application.deadline(review, round.secondUsed());
 		String action = !fixes.isEmpty() && fixes.stream().allMatch(Correction::addressed)
 				? "resubmit" : app.nextAction();
+		if (app.outcome() == Review.Outcome.APPROVED) {
+			action = contracts.nextAction(seller);
+		}
 		List<String> categories = app.outcome() == Review.Outcome.APPROVED ? switch (draft.shopDetails()) {
 			case ShopDetails.Market m -> m.sectors();
 			case ShopDetails.Education e -> e.subjects();
