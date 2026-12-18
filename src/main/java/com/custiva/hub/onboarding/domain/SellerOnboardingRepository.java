@@ -8,6 +8,8 @@ public interface SellerOnboardingRepository {
 
 	Optional<SellerOnboarding> find(SellerId sellerId);
 
+	Optional<SellerOnboarding> lock(SellerId sellerId);
+
 	void save(SellerOnboarding onboarding);
 
 }

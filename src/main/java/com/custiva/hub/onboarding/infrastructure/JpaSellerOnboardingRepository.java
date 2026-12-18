@@ -23,6 +23,11 @@ class JpaSellerOnboardingRepository implements SellerOnboardingRepository {
 		return entities.findById(sellerId.value()).map(SellerOnboardingEntity::toDomain);
 	}
 
+	@Override
+	public Optional<SellerOnboarding> lock(SellerId sellerId) {
+		return entities.findBySellerId(sellerId.value()).map(SellerOnboardingEntity::toDomain);
+	}
+
 	/**
 	 * Within one transaction this reuses the entity that {@link #find} loaded, so its version still guards against
 	 * concurrent changes.
@@ -32,7 +37,7 @@ class JpaSellerOnboardingRepository implements SellerOnboardingRepository {
 		SellerOnboardingEntity entity = entities.findById(onboarding.sellerId().value())
 			.orElseGet(() -> new SellerOnboardingEntity(onboarding.sellerId().value()));
 		entity.copyFrom(onboarding);
-		entities.save(entity);
+		entities.saveAndFlush(entity);
 	}
 
 }

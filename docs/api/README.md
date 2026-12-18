@@ -22,11 +22,11 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It was derived from the 24 
 | 15, 18 | A09a, A09d Branches | `GET /seller/onboarding`, `POST /seller/onboarding/branches/confirm` |
 | 16 | A09b Map search | `GET /locations/search`, `GET /locations/reverse-geocode` |
 | 17 | A09c Branch address | `GET /locations/governorates`, `GET /locations/cities`, `PUT /seller/onboarding/branches/{slot}` |
-| A10a–d | Identity images | Phase 2 encrypted storage only. Seller upload and submission follow in Phase 3 |
-| A11, A12a–c, A14a/d/e | Application result | Internal review history and owner status. Operator and seller actions follow in Phase 4 |
+| A10a–d | Identity images | `GET /seller/application`, `PUT` or `GET /seller/application/id-images/{side}`, `POST /seller/application/submissions` |
+| A11, A12a–c, A14a/d/e | Application result | `GET /seller/application` returns pending status. Decisions and corrections follow in Phase 4 |
 | A12d–j, A13, A14b/c | Agreement and paper check | Separate paper review history. Signing and home follow in Phase 5 |
 
-Phase 2 adds no HTTP calls. Review ownership comes from the submitted record. Only a designated Operator with the relevant grant and claim may decide or read submitted evidence. The seller sees the saved result without internal reviewer details. A returned paper copy leaves the application verdict intact.
+Review ownership comes from the submitted record. Only a designated Operator with the relevant grant and claim may decide or read submitted evidence. The seller sees the saved result without internal reviewer details. A returned paper copy leaves the application verdict intact.
 
 `GET /seller/onboarding` also resumes a half-finished registration at any step.
 
@@ -63,12 +63,18 @@ Each row says what the contract does today, so work can start before it is answe
 
 The 2-try limit comes from reading A04a and A04b together: one wrong try leaves 1, and the voice call is offered after the second.
 
+## ID images and submission
+
+Use the signed-in seller’s token. After reaching `documents`, load the application and send its quoted ETag in If-Match on each change. Upload one multipart `file` to `front` or `back`. JPEG and PNG up to 5 MiB and 16 megapixels each are working limits. GET a side only while editing. Reload after a failed request. Never log images or send capture metadata.
+
+Confirmation submits immediately. POST with no body and a new Idempotency-Key. Repeat the original key and If-Match after a timeout to replay the receipt. A different key cannot create a second submission. Registration becomes read-only. A11 reads `under_review` with no estimated date until one is known. This does not activate the seller.
+
 ## Map provider
 
 Set `CUSTIVA_MAPS_URL` to an approved Nominatim-compatible base URL with search and reverse endpoints. The adapter requests English Egyptian addresses and matches known place names to catalog IDs. Unmatched IDs remain null for manual selection. A missing or unavailable provider returns 503. Tests use a local HTTP fixture.
 
 ## Not covered
 
-- A10a onwards, including stepper step 4. `documents` is a placeholder name for that step.
+- A12 and later decisions, contracts and activation.
 - A13 Terms screen: the endpoint is inferred from the link on A03.
 - Vouchers/offers: A01c mentions selling offers and scanning them, but no screen shows this.

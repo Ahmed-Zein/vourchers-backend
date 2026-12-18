@@ -3,7 +3,7 @@ package com.custiva.hub.onboarding;
 import java.util.List;
 
 /** The {@code Onboarding} schema of the contract. Enum values are already lower-case codes. */
-public record OnboardingView(String currentStep, String offering, String sellerType, ShopDetailsView shopDetails,
+public record OnboardingView(String currentStep, String nextAction, String offering, String sellerType, ShopDetailsView shopDetails,
 		PersonalDetailsView personalDetails, List<BranchSlotView> branches) {
 
 	public sealed interface ShopDetailsView {

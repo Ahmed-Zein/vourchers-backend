@@ -15,7 +15,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The screens A01d to A09d, end to end over HTTP. */
+/** The screens A01d to A11, end to end over HTTP. */
 @ApiTest
 class SellerJourneyTest {
 
@@ -37,6 +37,95 @@ class SellerJourneyTest {
 	Fakes.TestClock clock;
 
 	private String phone;
+
+	@org.junit.jupiter.api.io.TempDir
+	static java.nio.file.Path evidence;
+
+	@org.springframework.test.context.DynamicPropertySource
+	static void storage(org.springframework.test.context.DynamicPropertyRegistry registry) {
+		registry.add("custiva.evidence.directory", () -> evidence.toString());
+		registry.add("custiva.evidence.key", () -> java.util.Base64.getEncoder().encodeToString(new byte[32]));
+	}
+
+	@Autowired
+	org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+	private static final String APP = "/v1/seller/application";
+
+	@Test
+	void onlineSellerSubmitsBothSidesExactlyOnce() throws Exception {
+		String owner = onlineTrainer();
+		MvcTestResult draft = call(HttpMethod.GET, APP, owner, null);
+		assertThat(draft).hasStatusOk().bodyJson().extractingPath("$.nextAction").isEqualTo("upload_front");
+		String initial = draft.getResponse().getHeader("ETag");
+		byte[] png = image("png");
+		byte[] jpg = image("jpeg");
+		String back = upload(owner, "back", initial, png);
+		assertThat(submit(owner, back, "incomplete")).hasStatus(422).bodyJson()
+			.extractingPath("$.errors[0].field").isEqualTo("front");
+		assertThat(putImage(owner, "front", initial, jpg)).hasStatus(412);
+		assertThat(putImage(owner, "front", back, new byte[] { 1, 2 })).hasStatus(415);
+		assertThat(putImage(owner, "front", back, new byte[5 * 1024 * 1024 + 1])).hasStatus(413);
+		String both = upload(owner, "front", back, png);
+		String ready = upload(owner, "front", both, jpg);
+		assertThat(call(HttpMethod.GET, APP + "/id-images/back", owner, null)).hasStatusOk().body().isEqualTo(png);
+		assertThat(call(HttpMethod.GET, APP + "/id-images/front", owner, null)).hasContentType(MediaType.IMAGE_JPEG)
+			.body().isEqualTo(jpg);
+		assertThat(call(HttpMethod.GET, APP + "/id-images/front", null, null)).hasStatus(401);
+		newPhone();
+		String other = onlineTrainer();
+		assertThat(call(HttpMethod.GET, APP + "/id-images/front", other, null)).hasStatus(404);
+		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.nextAction").isEqualTo("confirm");
+
+		String receipt = ok(submit(owner, ready, "confirm"), 201);
+		assertThat((String) JsonPath.read(receipt, "$.status")).isEqualTo("under_review");
+		assertThat(ok(submit(owner, ready, "confirm"), 201)).isEqualTo(receipt);
+		assertThat(submit(owner, ready, "another")).hasStatus(409);
+		assertThat(put(owner, "/offering", "{\"offering\":\"both\"}")).hasStatus(409);
+		assertThat(putImage(owner, "front", ready, png)).hasStatus(409);
+		assertThat(call(HttpMethod.GET, APP + "/id-images/back", owner, null)).hasStatus(409);
+		assertThat(call(HttpMethod.GET, "/v1/seller/onboarding", owner, null)).hasStatusOk()
+			.bodyJson().extractingPath("$.nextAction").isEqualTo("check_status");
+		assertThat(jdbc.sql("select count(*) from review_history where attempt = ?")
+			.param(java.util.UUID.fromString(JsonPath.read(receipt, "$.id"))).query(Integer.class).single()).isOne();
+	}
+
+	private String onlineTrainer() {
+		String token = token(signUp());
+		assertThat(call(HttpMethod.GET, APP, token, null)).hasStatus(409);
+		ok(put(token, "/offering", "{\"offering\":\"both\"}"));
+		ok(put(token, "/seller-type", "{\"sellerType\":\"educator\"}"));
+		ok(put(token, "/shop-details", """
+				{"kind":"education","name":"Academy","formats":["workshops"],"subjects":["crochet"]}"""));
+		ok(put(token, "/personal-details", """
+				{"firstName":"Sarah","lastName":"Ahmed","countryCode":"EG","governorateId":"gov_cairo",
+				 "jobTitle":"ceo","branchCount":0,"authorisedBrands":[]}"""));
+		return token;
+	}
+
+	private static byte[] image(String format) throws Exception {
+		var bytes = new java.io.ByteArrayOutputStream();
+		javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB),
+				format, bytes);
+		return bytes.toByteArray();
+	}
+
+	private String upload(String token, String side, String tag, byte[] file) {
+		var result = putImage(token, side, tag, file);
+		assertThat(result).hasStatusOk();
+		return result.getResponse().getHeader("ETag");
+	}
+
+	private MvcTestResult putImage(String token, String side, String tag, byte[] file) {
+		return mvc.put().uri(APP + "/id-images/" + side).multipart().file("file", file)
+			.header("Authorization", "Bearer " + token).header("If-Match", tag).exchange();
+	}
+
+	private MvcTestResult submit(String token, String tag, String key) {
+		return mvc.post().uri(APP + "/submissions").header("Authorization", "Bearer " + token)
+			.header("If-Match", tag).header("Idempotency-Key", key).exchange();
+	}
 
 	@BeforeEach
 	void newPhone() {
@@ -93,7 +182,7 @@ class SellerJourneyTest {
 
 		MvcTestResult state = call(HttpMethod.GET, "/v1/seller/onboarding", token(returning), null);
 		assertThat(state).hasStatusOk().bodyJson().isStrictlyEqualTo("""
-				{"currentStep":"documents","offering":"market","sellerType":"individual_seller",
+				{"currentStep":"documents","nextAction":"documents","offering":"market","sellerType":"individual_seller",
 				 "shopDetails":{"kind":"market","name":"Sarah Supplies","sectors":["yarn_threads","food_ingredients"]},
 				 "personalDetails":%s,
 				 "branches":[{"slot":1,"branch":null},{"slot":2,"branch":%s},{"slot":3,"branch":null}]}"""

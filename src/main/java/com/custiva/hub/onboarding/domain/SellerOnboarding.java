@@ -27,30 +27,38 @@ public class SellerOnboarding {
 
 	private boolean branchesConfirmed;
 
+	private Application application;
+
 	private SellerOnboarding(SellerId sellerId, SortedMap<Integer, Branch> branches) {
 		this.sellerId = Objects.requireNonNull(sellerId);
 		this.branches = branches;
 	}
 
 	public static SellerOnboarding start(SellerId sellerId) {
-		return new SellerOnboarding(sellerId, new TreeMap<>());
+		SellerOnboarding onboarding = new SellerOnboarding(sellerId, new TreeMap<>());
+		onboarding.application = Application.draft();
+		return onboarding;
 	}
 
 	/** Rebuilds saved state. For repositories only. */
 	public static SellerOnboarding restore(SellerId sellerId, Offering offering, SellerType sellerType,
 			ShopDetails shopDetails, PersonalDetails personalDetails, SortedMap<Integer, Branch> branches,
-			boolean branchesConfirmed) {
+			boolean branchesConfirmed, Application application) {
 		SellerOnboarding onboarding = new SellerOnboarding(sellerId, new TreeMap<>(branches));
 		onboarding.offering = offering;
 		onboarding.sellerType = sellerType;
 		onboarding.shopDetails = shopDetails;
 		onboarding.personalDetails = personalDetails;
 		onboarding.branchesConfirmed = branchesConfirmed;
+		onboarding.application = application;
 		return onboarding;
 	}
 
 	/** The first unfinished step. */
 	public OnboardingStep currentStep() {
+		if (application.submitted()) {
+			return OnboardingStep.COMPLETED;
+		}
 		if (offering == null) {
 			return OnboardingStep.OFFERING;
 		}
@@ -68,6 +76,7 @@ public class SellerOnboarding {
 
 	/** Clears the seller type and shop details when the type is not available for the new offering. */
 	public void chooseOffering(Offering newOffering) {
+		application.requireEditable();
 		offering = Objects.requireNonNull(newOffering);
 		if (sellerType != null && !sellerType.isAvailableFor(newOffering)) {
 			sellerType = null;
@@ -126,7 +135,26 @@ public class SellerOnboarding {
 		branchesConfirmed = true;
 	}
 
+	public Application application() {
+		return application;
+	}
+
+	public void requireDocuments() {
+		requireReached(OnboardingStep.DOCUMENTS);
+	}
+
+	public void replaceImage(Application.Side side, Application.Image image) {
+		requireDocuments();
+		application = application.replace(side, image);
+	}
+
+	public void submit(String key, java.time.Instant now) {
+		requireDocuments();
+		application = application.submit(key, now);
+	}
+
 	private void requireReached(OnboardingStep step) {
+		application.requireEditable();
 		if (currentStep().compareTo(step) < 0) {
 			throw new ConflictException("STEP_NOT_AVAILABLE", "Finish the earlier steps first.");
 		}

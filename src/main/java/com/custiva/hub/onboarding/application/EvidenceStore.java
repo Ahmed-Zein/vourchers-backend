@@ -11,6 +11,8 @@ public interface EvidenceStore {
 
 	Reference save(byte[] content) throws IOException;
 
+	void delete(Reference reference) throws IOException;
+
 	byte[] read(Reference reference) throws IOException;
 
 }

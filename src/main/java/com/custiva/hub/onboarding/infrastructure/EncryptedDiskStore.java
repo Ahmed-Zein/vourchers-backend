@@ -62,6 +62,11 @@ class EncryptedDiskStore implements EvidenceStore {
 	}
 
 	@Override
+	public void delete(Reference ref) throws IOException {
+		Files.deleteIfExists(directory.resolve(ref.id().toString()));
+	}
+
+	@Override
 	public byte[] read(Reference ref) throws IOException {
 		if (ref.keyVersion() != version) {
 			throw new IOException("Unknown evidence key version");

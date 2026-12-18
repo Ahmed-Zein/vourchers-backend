@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
   title: Custiva Seller Onboarding API
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    Contract derived from the seller onboarding screens A01a-A09d.
+    Contract derived from the seller onboarding screens A01a-A11.
     See README.md for the screen-to-endpoint map and open questions.
 
-    Phase 2 adds internal storage and review history only. A10 through A14 have no public operations yet.
+    A10 accepts ID images and confirmation. A11 shows pending review. A12 through A14 are future work.
     Application review and paper signature review have independent outcomes.
     Private evidence uses opaque references. Storage paths and encryption keys are never response fields.
 
@@ -855,11 +855,102 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '#/components/responses/StepConflict' }
 
+  /seller/application:
+    get:
+      tags: [Onboarding]
+      operationId: getApplication
+      summary: Resume the signed-in seller's application
+      x-screens: [A10a, A10b, A10c, A10d, A11]
+      responses:
+        '200': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+
+  /seller/application/id-images/{side}:
+    get:
+      tags: [Onboarding]
+      operationId: getIdImage
+      summary: Preview one side of the seller's own draft ID
+      x-screens: [A10a, A10b, A10c, A10d]
+      parameters:
+        - $ref: '#/components/parameters/IdSide'
+      responses:
+        '200':
+          description: Private image. Do not cache.
+          content:
+            image/jpeg: {}
+            image/png: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      tags: [Onboarding]
+      operationId: replaceIdImage
+      summary: Save or retake one ID image
+      description: JPEG or PNG, default 5 MiB per image, up to 16 megapixels. Keep the other side.
+      x-screens: [A10a, A10b, A10c, A10d]
+      parameters:
+        - $ref: '#/components/parameters/IdSide'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '413': { description: File or decoded dimensions exceed the limit }
+        '415': { description: Unsupported image or request type }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/application/submissions:
+    post:
+      tags: [Onboarding]
+      operationId: submitApplication
+      summary: Confirm both sides and submit once for review
+      description: No body. Reuse the original key and version to replay a successful confirmation.
+      x-screens: [A10c, A11]
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '201': { $ref: '#/components/responses/ApplicationState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
 
   parameters:
+    IdSide:
+      name: side
+      in: path
+      required: true
+      schema: { type: string, enum: [front, back] }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Quoted ETag from the current application.
+      schema: { type: string, examples: ['"4"'] }
     ChallengeId:
       name: challengeId
       in: path
@@ -877,6 +968,32 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    MissingVersion:
+      description: Supply If-Match.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    StaleVersion:
+      description: Reload the application before editing.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ApplicationState:
+      description: Current application and its version
+      headers:
+        ETag:
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Application' }
+          example:
+            id: 38e93a34-76f2-41ff-ac49-64fcd9740349
+            version: 4
+            status: under_review
+            presentSides: [front, back]
+            submittedAt: '2026-12-18T10:00:00Z'
+            targetAt: null
+            nextAction: check_status
     OnboardingState:
       description: Full onboarding state after the operation
       content:
@@ -942,7 +1059,7 @@ components:
       enum: [market_sectors, teaching_formats, teaching_subjects, workshop_services, workshop_fields, job_titles]
     OnboardingStep:
       type: string
-      description: '`documents` is a working name for stepper step 4 (A10a), which was not supplied.'
+      description: '`documents` opens A10. `completed` means submitted, without granting activation.'
       enum: [offering, seller_type, shop_details, personal_details, branches, documents, completed]
 
     SignInOtpRequest:
@@ -1177,8 +1294,11 @@ components:
 
     Onboarding:
       type: object
-      required: [currentStep, offering, sellerType, shopDetails, personalDetails, branches]
+      required: [currentStep, nextAction, offering, sellerType, shopDetails, personalDetails, branches]
       properties:
+        nextAction:
+          type: string
+          enum: [offering, seller_type, shop_details, personal_details, branches, documents, check_status]
         currentStep:
           description: First unfinished step
           $ref: '#/components/schemas/OnboardingStep'
@@ -1203,6 +1323,20 @@ components:
           description: One entry per slot, ordered. Empty until personal details are saved.
           items: { $ref: '#/components/schemas/BranchSlot' }
 
+    Application:
+      type: object
+      required: [id, version, status, presentSides, submittedAt, targetAt, nextAction]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        status: { type: string, enum: [draft, under_review] }
+        presentSides:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [front, back] }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        targetAt: { type: [string, 'null'], format: date-time }
+        nextAction: { type: string, enum: [upload_front, upload_back, confirm, check_status] }
     Problem:
       type: object
       description: RFC 9457 problem details plus a stable `code`

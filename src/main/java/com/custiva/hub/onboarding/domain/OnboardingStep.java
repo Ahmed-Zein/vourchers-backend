@@ -4,7 +4,6 @@ package com.custiva.hub.onboarding.domain;
 public enum OnboardingStep {
 
 	OFFERING, SELLER_TYPE, SHOP_DETAILS, PERSONAL_DETAILS, BRANCHES,
-	/** Working name for stepper step 4 (A10a), which has not been designed for us yet. */
-	DOCUMENTS
+	DOCUMENTS, COMPLETED
 
 }

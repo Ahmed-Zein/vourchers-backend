@@ -1,5 +1,6 @@
 package com.custiva.hub.onboarding.infrastructure;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 
+import com.custiva.hub.onboarding.domain.Application;
 import com.custiva.hub.onboarding.domain.Branch;
 import com.custiva.hub.onboarding.domain.Offering;
 import com.custiva.hub.onboarding.domain.PersonalDetails;
@@ -86,6 +88,14 @@ class SellerOnboardingEntity {
 
 	private boolean branchesConfirmed;
 
+	private UUID applicationId;
+	private UUID frontId;
+	private Integer frontKey;
+	private UUID backId;
+	private Integer backKey;
+	private Instant submittedAt;
+	private String submissionKey;
+
 	@Version
 	private Integer version;
 
@@ -97,6 +107,14 @@ class SellerOnboardingEntity {
 	}
 
 	void copyFrom(SellerOnboarding source) {
+		Application draft = source.application();
+		applicationId = draft.id();
+		frontId = draft.front() == null ? null : draft.front().id();
+		frontKey = draft.front() == null ? null : draft.front().keyVersion();
+		backId = draft.back() == null ? null : draft.back().id();
+		backKey = draft.back() == null ? null : draft.back().keyVersion();
+		submittedAt = draft.submittedAt();
+		submissionKey = draft.submissionKey();
 		offering = source.offering();
 		sellerType = source.sellerType();
 		copyShop(source.shopDetails());
@@ -149,7 +167,9 @@ class SellerOnboardingEntity {
 		TreeMap<Integer, Branch> domainBranches = new TreeMap<>();
 		branches.forEach((slot, row) -> domainBranches.put(slot, row.toDomain()));
 		return SellerOnboarding.restore(new SellerId(sellerId), offering, sellerType, shop(), personal(),
-				domainBranches, branchesConfirmed);
+				domainBranches, branchesConfirmed, new Application(applicationId, version,
+						frontId == null ? null : new Application.Image(frontId, frontKey),
+						backId == null ? null : new Application.Image(backId, backKey), submittedAt, submissionKey));
 	}
 
 	private ShopDetails shop() {
