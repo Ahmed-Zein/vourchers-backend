@@ -21,11 +21,23 @@ Swagger UI is at `http://localhost:8080/swagger-ui.html`, in the `local` profile
 ./mvnw verify   # build and all tests; starts its own PostgreSQL
 ```
 
-## Phase 2 internal services
+## Registration through A11
 
-No new HTTP endpoints. The review service stores each submission, claim and decision as a separate version in PostgreSQL. Seller status reads use the attempt ID and authenticated seller. Only trusted staff code may construct Operator grants. Never bind them from JSON. Phase 4 will connect staff authentication and review routes.
+See the [screen map](docs/api/README.md) for draft resume, ID uploads, confirmation and status. The review service stores each submission, claim and decision as a separate version in PostgreSQL. Seller status reads use the attempt ID and authenticated seller. Only trusted staff code may construct Operator grants. Never bind them from JSON. Phase 4 will connect staff authentication and review routes.
 
-The disk store is optional until Phase 3. To enable it for synthetic fixtures, supply both settings to the process.
+ID uploads require a private directory and encryption key. Without them uploads return 503. Use synthetic fixtures only. For a local shell, create a private key once and reuse it across restarts.
+
+```sh
+umask 077
+mkdir -p "$HOME/.config/custiva"
+keyfile="$HOME/.config/custiva/local-evidence.key"
+if [ ! -f "$keyfile" ]; then openssl rand -base64 32 > "$keyfile"; fi
+export CUSTIVA_EVIDENCE_KEY="$(cat "$keyfile")"
+export CUSTIVA_EVIDENCE_DIRECTORY="$HOME/.local/share/custiva/evidence"
+./mvnw spring-boot:run
+```
+
+Set `CUSTIVA_MAPS_URL` to the approved geocoder base URL for A09. Without it, address lookup returns 503 and manual pins still work. The multipart limits default to 5 MiB per image and 6 MiB per request. Keep `CUSTIVA_ID_REQUEST_LIMIT` larger than `CUSTIVA_ID_IMAGE_LIMIT` to include multipart headers.
 
 | Setting | Value |
 |---|---|
@@ -33,7 +45,7 @@ The disk store is optional until Phase 3. To enable it for synthetic fixtures, s
 | `CUSTIVA_EVIDENCE_KEY` | Base64 encoding of 32 random bytes, stored separately from files and authentication secrets |
 | `CUSTIVA_EVIDENCE_KEY_VERSION` | Positive integer, defaults to 1 |
 
-The store uses one active key. Keep it stable across restarts. Replacing it makes previous files unreadable without the old key. Before using real documents, settle retention and key rotation. Upload validation and binding file references to the submitted case belong to the upload workflow. Never pass a caller-supplied file reference directly to the store.
+The store uses one active key. Keep it stable across restarts. Replacing it makes previous files unreadable without the old key. Before using real documents, settle retention and key rotation. The server validates the actual image and binds both references to the authenticated seller. Never pass a caller-supplied file reference directly to the store.
 
 ## Outside local
 

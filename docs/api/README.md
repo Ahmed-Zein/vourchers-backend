@@ -1,6 +1,6 @@
 # Seller onboarding API contracts
 
-The contract is in [`openapi.yaml`](./openapi.yaml). It was derived from the 24 onboarding screenshots (A01a-A09d). This copy is the source of truth; `ContractTest` fails when the code and the contract list different endpoints.
+The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 registration screenshots and the Batch 01 ID submission flow through A11. This copy is the source of truth; `ContractTest` fails when the code and the contract list different endpoints.
 
 ## Screen map
 
@@ -59,7 +59,7 @@ Each row says what the contract does today, so work can start before it is answe
 | 12 | A09c shows a "Workshop" chip with no explanation | Left out |
 | 13 | "Seller type cannot be changed casually" | Editable for now. Must lock on completion, which needs step 4 |
 | 14 | Commercial register format is unclear (`12458 — 9331`) | Free text up to 30 characters |
-| 15 | No resend wait time is shown | The server returns `resendAvailableAt`; the duration is undecided |
+| 15 | No resend wait time is shown | The server returns `resendAvailableAt` with a configurable 60-second default |
 
 The 2-try limit comes from reading A04a and A04b together: one wrong try leaves 1, and the voice call is offered after the second.
 

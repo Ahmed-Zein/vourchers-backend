@@ -71,7 +71,7 @@ public class OnboardingService implements SellerOnboardings {
 		return change(sellerId, onboarding -> onboarding.describeShop(details));
 	}
 
-	/** @param acceptedTermsVersion needed only when the seller has not accepted any terms yet (Google sign-up) */
+	/** Collect consent missing from registration and refresh outdated versions. */
 	public OnboardingView providePersonalDetails(SellerId sellerId, PersonalDetails details,
 			String acceptedTermsVersion, String acknowledgedPrivacyVersion) {
 		requireCodes("jobTitle", CatalogGroup.JOB_TITLES, List.of(details.jobTitle()));

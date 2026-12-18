@@ -219,7 +219,7 @@ paths:
       summary: Create an account with email and password (local only)
       description: |
         Stands in for Google sign-up on A01d. The account has `seller.phone: null` and
-        `seller.acceptedTermsVersion: null`, so terms are accepted with the personal
+        `seller.acceptedTermsVersion: null`, so terms and privacy are confirmed with the personal
         details. The email is not verified.
       x-profile: local
       security: []

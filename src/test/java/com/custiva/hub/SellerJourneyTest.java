@@ -53,6 +53,30 @@ class SellerJourneyTest {
 	private static final String APP = "/v1/seller/application";
 
 	@Test
+	void requiresPrivacyAndPreservesTheDraftOnAnInterruptedRetake() throws Exception {
+		String missing = """
+				{"purpose":"sign_up","phone":"%s","acceptedTermsVersion":"local-draft"}""".formatted(phone);
+		assertThat(post("/v1/auth/otp/challenges", missing)).hasStatus(422).bodyJson()
+			.extractingPath("$.errors[0].field").isEqualTo("acknowledgedPrivacyVersion");
+		String owner = onlineTrainer();
+		String tag = call(HttpMethod.GET, APP, owner, null).getResponse().getHeader("ETag");
+		byte[] png = image("png");
+		String updated = upload(owner, "back", tag, png);
+		assertThat(mvc.post().uri(APP + "/submissions").header("Authorization", "Bearer " + owner)
+			.header("Idempotency-Key", "missing-tag")).hasStatus(428);
+		var offline = evidence.resolveSibling(evidence.getFileName() + "-offline");
+		java.nio.file.Files.move(evidence, offline);
+		try {
+			assertThat(putImage(owner, "back", updated, image("jpeg"))).hasStatus(503);
+		}
+		finally {
+			java.nio.file.Files.move(offline, evidence);
+		}
+		assertThat(call(HttpMethod.GET, APP, owner, null).getResponse().getHeader("ETag")).isEqualTo(updated);
+		assertThat(call(HttpMethod.GET, APP + "/id-images/back", owner, null)).hasStatusOk().body().isEqualTo(png);
+	}
+
+	@Test
 	void onlineSellerSubmitsBothSidesExactlyOnce() throws Exception {
 		String owner = onlineTrainer();
 		MvcTestResult draft = call(HttpMethod.GET, APP, owner, null);
