@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import com.custiva.hub.onboarding.application.OperatorReviews;
+import com.custiva.hub.onboarding.application.ReviewService;
 import com.custiva.hub.onboarding.application.Rounds;
 import com.custiva.hub.onboarding.domain.Correction;
 import com.custiva.hub.onboarding.domain.Review;
@@ -22,7 +22,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -35,11 +34,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/operator/reviews")
 class OperatorController {
 
-	private final OperatorReviews reviews;
+	private final ReviewService reviews;
 	private final boolean evidence;
 	private final boolean paperChecks;
 
-	OperatorController(OperatorReviews reviews, @Value("${custiva.operator.evidence:true}") boolean evidence,
+	OperatorController(ReviewService reviews, @Value("${custiva.operator.evidence:true}") boolean evidence,
 			@Value("${custiva.operator.paper-checks:true}") boolean paperChecks) {
 		this.paperChecks = paperChecks;
 		this.reviews = reviews;
@@ -53,19 +52,13 @@ class OperatorController {
 	}
 
 	@GetMapping
-	OperatorReviews.Page queue(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID cursor,
+	ReviewService.Page queue(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID cursor,
 			@RequestParam(required = false) Review.Kind kind) {
 		return reviews.queue(actor(jwt), cursor, kind);
 	}
 
-	@PutMapping("/{id}/claim")
-	ResponseEntity<Rounds.Item> claim(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
-		var item = reviews.claim(id, actor(jwt));
-		return ResponseEntity.ok().eTag("\"" + item.version() + "\"").body(item);
-	}
-
 	@GetMapping("/{id}")
-	ResponseEntity<OperatorReviews.Details> details(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+	ResponseEntity<ReviewService.Details> details(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
 		var details = reviews.details(id, actor(jwt));
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
 			.eTag("\"" + details.review().version() + "\"").body(details);

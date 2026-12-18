@@ -260,11 +260,7 @@ async function operator(cursor){
   for(const item of page.data){
     html+=box(`<b>${item.kind==='application'?'Seller application':'Paper signature'}</b>
       <p>${date(item.queuedAt)} · ${esc(item.id)}</p>`+
-      btn(item.claimed?'Open case':'Claim and open',async()=>{
-        const path=queue+'/'+item.id;
-        if(!item.claimed)await api(path+'/claim','PUT');
-        await review(path);
-      }));
+      btn('Open case',()=>review(queue+'/'+item.id)));
   }
   if(page.nextCursor)html+=btn('More cases',()=>operator(page.nextCursor),true);
   screen(1,'Review queue',html);

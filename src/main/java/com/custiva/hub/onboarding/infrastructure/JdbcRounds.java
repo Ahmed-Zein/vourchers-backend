@@ -85,16 +85,16 @@ class JdbcRounds implements Rounds {
 	@Override
 	public List<Item> pending(UUID after, Review.Kind kind) {
 		return jdbc.sql("""
-				select a.attempt, a.queued_at, a.target_at, h.kind, h.version, h.reviewer
+				select a.attempt, a.queued_at, a.target_at, h.kind, h.version
 				from application_round a
-				join lateral (select version, reviewer, outcome, kind from review_history
+				join lateral (select version, outcome, kind from review_history
 				              where attempt=a.attempt order by version desc limit 1) h on true
 				where h.outcome='PENDING' and h.kind=coalesce(?,h.kind) and (cast(? as uuid) is null or
 				    (a.queued_at, a.attempt) > (select queued_at, attempt from application_round where attempt=?))
 				order by a.queued_at, a.attempt limit 26
 				""").params(kind == null ? null : kind.name(), after, after).query((rs, i) -> new Item(rs.getObject("attempt", UUID.class),
 					Review.Kind.valueOf(rs.getString("kind")), rs.getInt("version"), rs.getTimestamp("queued_at").toInstant(),
-					target(rs), rs.getObject("reviewer") != null)).list();
+					target(rs))).list();
 	}
 
 	@Override

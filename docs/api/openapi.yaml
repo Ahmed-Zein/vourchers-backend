@@ -1013,34 +1013,11 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
-  /operator/reviews/{id}/claim:
-    put:
-      tags: [Reviews]
-      operationId: claimReview
-      summary: Claim a pending application or paper check or resume your claim
-      x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
-      parameters:
-        - $ref: '#/components/parameters/ReviewId'
-      responses:
-        '200':
-          description: Current claim and review version
-          headers:
-            ETag:
-              schema: { type: string }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/QueueItem' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/StepConflict' }
-        '422': { $ref: '#/components/responses/ValidationFailed' }
-
   /operator/reviews/{id}:
     get:
       tags: [Reviews]
       operationId: getReview
-      summary: Read submitted details and prior decisions for your claimed case
+      summary: Read submitted details and prior decisions for a pending case
       x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       parameters:
         - $ref: '#/components/parameters/ReviewId'
@@ -1063,7 +1040,7 @@ paths:
     get:
       tags: [Reviews]
       operationId: readEvidence
-      summary: Read the claimed ID side or paper copy with evidence permission
+      summary: Read a pending case’s ID side or paper copy with evidence permission
       x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
       parameters:
         - $ref: '#/components/parameters/ReviewId'
@@ -1086,9 +1063,9 @@ paths:
     post:
       tags: [Reviews]
       operationId: decideApplication
-      summary: Decide the claimed version once
+      summary: Decide a pending review once
       x-screens: [A11, A12a, A12b, A12c, A12i, A12j]
-      description: Use the review ETag. For application fixes send each correction target once with an individual reason. For a paper check use signed or copy_rejected. Repeat the key and body for a retry.
+      description: Use the review ETag. For application fixes send each correction target once with an individual reason. For a paper check use signed or copy_rejected. Only the deciding Operator can replay the same key, version and body. A competing stale verdict returns 412.
       parameters:
         - $ref: '#/components/parameters/ReviewId'
         - $ref: '#/components/parameters/IfMatch'
@@ -1408,7 +1385,7 @@ components:
 
   responses:
     Forbidden:
-      description: Operator lacks the required grant or active claim.
+      description: Operator lacks the required grant or the case is closed to this Operator.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -1782,14 +1759,13 @@ components:
         nextCursor: { type: [string, 'null'] }
     QueueItem:
       type: object
-      required: [id, kind, version, queuedAt, targetAt, claimed]
+      required: [id, kind, version, queuedAt, targetAt]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [application, paper_signature] }
         version: { type: integer }
         queuedAt: { type: string, format: date-time }
         targetAt: { type: [string, 'null'], format: date-time }
-        claimed: { type: boolean }
     CaseDetails:
       type: object
       required: [review, registration, history]

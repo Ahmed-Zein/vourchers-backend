@@ -18,7 +18,6 @@ import static com.custiva.hub.onboarding.domain.Review.Kind.APPLICATION;
 import static com.custiva.hub.onboarding.domain.Review.Kind.PAPER_SIGNATURE;
 import static com.custiva.hub.onboarding.domain.Review.Outcome.APPROVED;
 import static com.custiva.hub.onboarding.domain.Review.Outcome.COPY_REJECTED;
-import static com.custiva.hub.onboarding.domain.Review.Outcome.FIXES_NEEDED;
 import static com.custiva.hub.onboarding.domain.Review.Outcome.PENDING;
 import static com.custiva.hub.onboarding.domain.Review.Outcome.REJECTED;
 import static com.custiva.hub.onboarding.domain.Review.Outcome.SIGNED;
@@ -44,51 +43,40 @@ class ReviewServiceTest {
 		reviews.start(attempt, seller, APPLICATION);
 		assertThat(reviews.status(attempt, seller).outcome()).isEqualTo(PENDING);
 		assertThatThrownBy(() -> reviews.status(attempt, SellerId.newId())).isInstanceOf(ForbiddenException.class);
-		int version = reviews.claim(attempt, reviewer);
-		assertThat(reviews.claim(attempt, reviewer)).isEqualTo(version);
-		Review claimed = history.current(attempt);
-		assertThatThrownBy(() -> reviews.decide(attempt, version, reviewer, SIGNED, "Wrong kind"))
+		Review pending = history.current(attempt);
+		assertThatThrownBy(() -> pending.decide(reviewer, SIGNED, "Wrong kind", pending.at()))
 			.isInstanceOf(ConflictException.class);
-		reviews.decide(attempt, version, reviewer, APPROVED, "Verified");
-		assertThatThrownBy(() -> reviews.decide(attempt, version, reviewer, REJECTED, "Stale"))
-			.isInstanceOf(ConflictException.class);
-		assertThatThrownBy(() -> history.append(claimed.decide(reviewer, REJECTED, "Concurrent", claimed.at())))
+		var decision = pending.decide(reviewer, APPROVED, "Verified", pending.at());
+		history.append(decision);
+		assertThatThrownBy(() -> history.append(pending.decide(reviewer, REJECTED, "Concurrent", pending.at())))
 			.isInstanceOf(ConflictException.class);
 		assertThat(jdbc.sql("select count(*) from review_history where attempt = ?").param(attempt)
-			.query(Integer.class).single()).isEqualTo(3);
+			.query(Integer.class).single()).isEqualTo(2);
 
 		UUID paper = UUID.randomUUID();
 		reviews.start(paper, seller, PAPER_SIGNATURE);
-		assertThatThrownBy(() -> reviews.claim(paper, reviewer)).isInstanceOf(ForbiddenException.class);
+		var check = history.current(paper);
+		assertThatThrownBy(() -> check.requireOpen(reviewer)).isInstanceOf(ForbiddenException.class);
 		var signer = new Review.Operator(UUID.randomUUID(), Set.of(PAPER_SIGNATURE), false);
-		int paperVersion = reviews.claim(paper, signer);
-		reviews.decide(paper, paperVersion, signer, COPY_REJECTED, "Missing page");
+		history.append(check.decide(signer, COPY_REJECTED, "Missing page", check.at()));
 		assertThat(reviews.status(paper, seller).reason()).isEqualTo("Missing page");
 		assertThat(reviews.status(attempt, seller).outcome()).isEqualTo(APPROVED);
 	}
 
 	@Test
-	void requiresClaimAndSeparateEvidencePermission() {
-		reviews.start(attempt, seller, APPLICATION);
+	void existingAssignmentDoesNotRestrictPendingCasesOrGrantEvidenceAccess() {
+		var old = new Review(attempt, seller, APPLICATION, 2, UUID.randomUUID(), PENDING, null, java.time.Instant.EPOCH);
 		var self = new Review.Operator(seller.value(), Set.of(APPLICATION), true);
-		assertThatThrownBy(() -> reviews.claim(attempt, self)).isInstanceOf(ForbiddenException.class);
-		assertThatThrownBy(() -> reviews.decide(attempt, 1, reviewer, APPROVED, "Unclaimed"))
-			.isInstanceOf(ForbiddenException.class);
-		int version = reviews.claim(attempt, reviewer);
-		var other = new Review.Operator(UUID.randomUUID(), Set.of(APPLICATION), true);
-		assertThatThrownBy(() -> reviews.claim(attempt, other)).isInstanceOf(ConflictException.class);
-		var noAccess = new Review.Operator(reviewer.id(), Set.of(APPLICATION), false);
-		var revoked = new Review.Operator(reviewer.id(), Set.of(), true);
-		Review review = history.current(attempt);
-		assertThatThrownBy(() -> review.requireEvidenceAccess(revoked)).isInstanceOf(ForbiddenException.class);
-		assertThatThrownBy(() -> reviews.decide(attempt, version, revoked, APPROVED, "Revoked"))
-			.isInstanceOf(ForbiddenException.class);
-		review.requireEvidenceAccess(reviewer);
-		assertThatThrownBy(() -> review.requireEvidenceAccess(noAccess)).isInstanceOf(ForbiddenException.class);
-		assertThatThrownBy(() -> review.requireEvidenceAccess(other)).isInstanceOf(ForbiddenException.class);
-		reviews.decide(attempt, version, reviewer, FIXES_NEEDED, "Replace front");
-		assertThatThrownBy(() -> history.current(attempt).requireEvidenceAccess(reviewer))
-			.isInstanceOf(ForbiddenException.class);
+		var revoked = new Review.Operator(old.reviewer(), Set.of(), true);
+		var noFiles = new Review.Operator(UUID.randomUUID(), Set.of(APPLICATION), false);
+		assertThatThrownBy(() -> old.requireOpen(self)).isInstanceOf(ForbiddenException.class);
+		assertThatThrownBy(() -> old.requireEvidenceAccess(revoked)).isInstanceOf(ForbiddenException.class);
+		assertThatThrownBy(() -> old.decide(revoked, APPROVED, "Revoked", old.at())).isInstanceOf(ForbiddenException.class);
+		old.requireOpen(noFiles);
+		assertThatThrownBy(() -> old.requireEvidenceAccess(noFiles)).isInstanceOf(ForbiddenException.class);
+		old.requireEvidenceAccess(reviewer);
+		var decided = old.decide(reviewer, APPROVED, "Verified", old.at());
+		assertThat(decided.reviewer()).isEqualTo(reviewer.id());
+		assertThatThrownBy(() -> decided.requireEvidenceAccess(reviewer)).isInstanceOf(ForbiddenException.class);
 	}
-
 }

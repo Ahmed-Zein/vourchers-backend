@@ -27,7 +27,7 @@ Swagger UI is at `http://localhost:8080/swagger-ui.html`, in the `local` profile
 
 ## Seller registration, review and signing
 
-See the [screen map](docs/api/README.md) for draft resume, ID uploads, confirmation and status. The review service stores each submission, claim and decision as a separate version in PostgreSQL. The authenticated seller sees only their own application. Staff grants come from the server.
+See the [screen map](docs/api/README.md) for draft resume, ID uploads, confirmation and status. The review service stores each submission and decision as a separate version in PostgreSQL. The authenticated seller sees only their own application. Staff grants come from the server.
 
 For the local demo, set `CUSTIVA_OPERATOR_PASSWORD` to a separate random password of at least 16 characters before starting the server. POST to `/v1/auth/operator` with a JSON password. Use that session for the [review queue and decisions](docs/api/README.md). Set `CUSTIVA_OPERATOR_EVIDENCE=false` to test a reviewer who cannot open images. Staff login and review routes are disabled outside local. The local message stub records a prompt after commit. It sends no SMS.
 

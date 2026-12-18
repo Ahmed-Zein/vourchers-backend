@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("local")
 class LocalOperatorLogin {
 
-	// Stable across restarts so the same local Operator can resume a claim.
+	// Stable across restarts so the same local Operator can replay its decisions.
 	private static final UUID OPERATOR = UUID.fromString("c0d51399-cc84-4898-bfe2-2924a616ec6a");
 	private final SecretKeySpec key;
 	private final String password;

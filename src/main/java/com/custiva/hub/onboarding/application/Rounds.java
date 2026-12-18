@@ -16,7 +16,7 @@ public interface Rounds {
 			int requestVersion, String decisionKey) {
 	}
 
-	record Item(UUID id, Review.Kind kind, int version, Instant queuedAt, Instant targetAt, boolean claimed) {
+	record Item(UUID id, Review.Kind kind, int version, Instant queuedAt, Instant targetAt) {
 	}
 
 	record Decision(UUID attempt, Review.Outcome outcome, String reason, Instant decidedAt) {

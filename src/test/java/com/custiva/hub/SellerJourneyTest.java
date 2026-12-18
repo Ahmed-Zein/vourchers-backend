@@ -1,8 +1,14 @@
 package com.custiva.hub;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.custiva.hub.onboarding.application.ApplicationService;
+import com.custiva.hub.onboarding.application.ReviewService;
+import com.custiva.hub.onboarding.domain.Review;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,16 +78,32 @@ class SellerJourneyTest {
 		return JsonPath.read(ok(submit(owner, both, "first"), 201), "$.id");
 	}
 
+	@Autowired
+	ReviewService reviews;
+
 	@Test
-	void queueHidesEvidenceUntilClaimed() throws Exception {
+	void twoOperatorsCanOpenButOnlyTheDecidingOperatorCanReplay() throws Exception {
+		UUID id = UUID.fromString(submitted(onlineTrainer()));
+		var first = new Review.Operator(UUID.randomUUID(), Set.of(Review.Kind.APPLICATION), false);
+		var other = new Review.Operator(UUID.randomUUID(), Set.of(Review.Kind.APPLICATION), false);
+		int version = reviews.details(id, first).review().version();
+		assertThat(reviews.details(id, other).review().version()).isEqualTo(version);
+		var accepted = reviews.decide(id, first, version, "same", Review.Outcome.APPROVED, "Verified", List.of(), null);
+		assertThat(reviews.decide(id, first, version, "same", Review.Outcome.APPROVED, "Verified", List.of(), null))
+			.isEqualTo(accepted);
+		org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+			reviews.decide(id, other, version, "same", Review.Outcome.APPROVED, "Verified", List.of(), null))
+			.isInstanceOf(ApplicationService.StaleVersion.class);
+	}
+
+	@Test
+	void authorizedOperatorOpensPendingReviewWithoutChangingIt() throws Exception {
 		String id = submitted(onlineTrainer());
 		String path = QUEUE + "/" + id;
 		String actor = operatorToken();
 		assertThat(ok(call(HttpMethod.GET, QUEUE, actor, null))).contains(id).doesNotContain("Sarah", "frontId");
-		assertThat(call(HttpMethod.GET, path, actor, null)).hasStatus(403);
-		assertThat(call(HttpMethod.GET, path + "/evidence/front", actor, null)).hasStatus(403);
-		String claim = ok(call(HttpMethod.PUT, path + "/claim", actor, null));
-		assertThat(ok(call(HttpMethod.PUT, path + "/claim", actor, null))).isEqualTo(claim);
+		assertThat(reviewTag(actor, id)).isEqualTo("\"1\"");
+		assertThat(reviewTag(actor, id)).isEqualTo("\"1\"");
 		assertThat(ok(call(HttpMethod.GET, path, actor, null))).contains("Sarah").doesNotContain("frontId");
 		assertThat(call(HttpMethod.GET, path + "/evidence/front", actor, null)).hasStatusOk().body()
 			.isEqualTo(image("png"));
@@ -105,8 +127,8 @@ class SellerJourneyTest {
 			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 
-	private String claim(String actor, String id) {
-		var result = call(HttpMethod.PUT, QUEUE + "/" + id + "/claim", actor, null);
+	private String reviewTag(String actor, String id) {
+		var result = call(HttpMethod.GET, QUEUE + "/" + id, actor, null);
 		assertThat(result).hasStatusOk();
 		return result.getResponse().getHeader("ETag");
 	}
@@ -124,7 +146,7 @@ class SellerJourneyTest {
 		String owner = onlineTrainer();
 		String id = submitted(owner);
 		String staff = operatorToken();
-		ok(decision(staff, id, claim(staff, id), "decline", REJECT), 201);
+		ok(decision(staff, id, reviewTag(staff, id), "decline", REJECT), 201);
 		String version = tag(owner);
 		var decided = clock.instant();
 		clock.advance(Duration.ofHours(336).minusSeconds(1));
@@ -139,7 +161,7 @@ class SellerJourneyTest {
 		assertThat(ok(reconsider(owner, version, "retry"), 201)).isEqualTo(result);
 		String second = reviewId(owner);
 		assertThat(second).isNotEqualTo(id);
-		ok(decision(staff, second, claim(staff, second), "again", REJECT), 201);
+		ok(decision(staff, second, reviewTag(staff, second), "again", REJECT), 201);
 		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
 			.extractingPath("$.canRequestReview").isEqualTo(false);
 		assertThat(reconsider(owner, tag(owner), "third")).hasStatus(409);
@@ -150,7 +172,7 @@ class SellerJourneyTest {
 		String owner = onlineTrainer();
 		String id = submitted(owner);
 		String staff = operatorToken();
-		ok(decision(staff, id, claim(staff, id), "decline", REJECT), 201);
+		ok(decision(staff, id, reviewTag(staff, id), "decline", REJECT), 201);
 		String version = tag(owner);
 		clock.advance(Duration.ofHours(336));
 		assertThat(reconsider(owner, version, "too-late")).hasStatus(409);
@@ -166,9 +188,8 @@ class SellerJourneyTest {
 		String fixes = """
 				{"outcome":"fixes_needed","reason":"Two items need attention","corrections":[
 				{"target":"back","reason":"Blurry"},{"target":"commercialRegisterNumber","reason":"Check number"}]}""";
-		assertThat(decision(staff, id, "\"1\"", "fix", fixes)).hasStatus(403);
-		String version = claim(staff, id);
-		assertThat(decision(staff, id, "\"1\"", "fix", fixes)).hasStatus(412);
+		String version = reviewTag(staff, id);
+		assertThat(decision(staff, id, "\"0\"", "fix", fixes)).hasStatus(412);
 		assertThat(decision(staff, id, version, "fix", fixes.replace("back", "sellerType"))).hasStatus(422);
 		String original = ok(decision(staff, id, version, "fix", fixes), 201);
 		assertThat(ok(decision(staff, id, version, "fix", fixes), 201)).isEqualTo(original);
@@ -196,7 +217,7 @@ class SellerJourneyTest {
 		assertThat(jdbc.sql("select count(distinct queued_at) from application_round where attempt in (?,?)")
 			.params(java.util.UUID.fromString(id), java.util.UUID.fromString(next)).query(Integer.class).single()).isOne();
 		assertThat(call(HttpMethod.GET, QUEUE + "/" + id, staff, null)).hasStatus(409);
-		String nextTag = claim(staff, next);
+		String nextTag = reviewTag(staff, next);
 		assertThat(ok(call(HttpMethod.GET, QUEUE + "/" + next, staff, null))).contains("0099", "Two items");
 		assertThat(call(HttpMethod.GET, QUEUE + "/" + next + "/evidence/front", staff, null))
 			.hasStatusOk().body().isEqualTo(image("png"));
@@ -221,7 +242,7 @@ class SellerJourneyTest {
 		String owner = onlineTrainer();
 		String staff = operatorToken();
 		String id = submitted(owner);
-		ok(decision(staff, id, claim(staff, id), "retake", """
+		ok(decision(staff, id, reviewTag(staff, id), "retake", """
 				{"outcome":"fixes_needed","reason":"Retake ID","corrections":[{"target":"back","reason":"Blurry"}]}"""), 201);
 		String corrected = upload(owner, "back", tag(owner), image("png"));
 		clock.advance(Duration.ofMinutes(2));
@@ -230,7 +251,7 @@ class SellerJourneyTest {
 		owner = token(session);
 		ok(submit(owner, corrected, "retry"), 201);
 		String next = reviewId(owner);
-		ok(decision(staff, next, claim(staff, next), "approve", """
+		ok(decision(staff, next, reviewTag(staff, next), "approve", """
 				{"outcome":"approved","reason":"Verified"}"""), 201);
 		var contract = call(HttpMethod.GET, CONTRACT, owner, null);
 		assertThat(contract).hasStatusOk();
@@ -247,7 +268,7 @@ class SellerJourneyTest {
 		String owner = onlineTrainer();
 		String id = submitted(owner);
 		String actor = operatorToken();
-		ok(decision(actor, id, claim(actor, id), "approve", "{\"outcome\":\"approved\",\"reason\":\"Verified\"}"), 201);
+		ok(decision(actor, id, reviewTag(actor, id), "approve", "{\"outcome\":\"approved\",\"reason\":\"Verified\"}"), 201);
 		return owner;
 	}
 
@@ -359,16 +380,15 @@ class SellerJourneyTest {
 		assertThat((Boolean) JsonPath.read(home, "$.active")).isFalse();
 		String id = paperId(staff);
 		String path = QUEUE + "/" + id;
-		assertThat(call(HttpMethod.GET, path + "/evidence/paper_copy", staff, null)).hasStatus(403);
-		String claimed = claim(staff, id);
+		String reviewVersion = reviewTag(staff, id);
 		assertThat(ok(call(HttpMethod.GET, path, staff, null))).contains("copyId", "image/png");
 		assertThat(call(HttpMethod.GET, path + "/evidence/paper_copy", staff, null)).hasStatusOk().body()
 			.isEqualTo(image("png"));
 		String body = """
 				{"outcome":"copy_rejected","reason":"Missing signature","affectedPage":1}""";
-		assertThat(decision(staff, id, claimed, "wrong-page", body.replace(":1", ":2"))).hasStatus(422);
-		String first = ok(decision(staff, id, claimed, "return", body), 201);
-		assertThat(ok(decision(staff, id, claimed, "return", body), 201)).isEqualTo(first);
+		assertThat(decision(staff, id, reviewVersion, "wrong-page", body.replace(":1", ":2"))).hasStatus(422);
+		String first = ok(decision(staff, id, reviewVersion, "return", body), 201);
+		assertThat(ok(decision(staff, id, reviewVersion, "return", body), 201)).isEqualTo(first);
 		assertThat(call(HttpMethod.GET, path + "/evidence/paper_copy", staff, null)).hasStatus(403);
 		assertThat(ok(call(HttpMethod.GET, APP, owner, null))).contains("approved");
 		var returned = call(HttpMethod.GET, CONTRACT, owner, null);
@@ -399,7 +419,7 @@ class SellerJourneyTest {
 			.hasStatusOk().bodyJson().extractingPath("$.branches.length()").isEqualTo(5);
 		String application = submitted(owner);
 		String staff = operatorToken();
-		ok(decision(staff, application, claim(staff, application), "approve", """
+		ok(decision(staff, application, reviewTag(staff, application), "approve", """
 				{"outcome":"approved","reason":"Verified"}"""), 201);
 		String tag = paperReturn(owner, staff);
 		var attachment = attach(owner, tag, image("jpeg"));
@@ -407,9 +427,9 @@ class SellerJourneyTest {
 		var sent = sendPaper(owner, "replacement", attachment);
 		assertThat(sent).hasStatus(201).bodyJson().extractingPath("$.active").isEqualTo(false);
 		String id = paperId(staff);
-		String claimed = claim(staff, id);
-		assertThat(decision(staff, id, claimed, "wrong", REJECT)).hasStatus(409);
-		ok(decision(staff, id, claimed, "accept", "{\"outcome\":\"signed\",\"reason\":\"All pages checked\"}"), 201);
+		String reviewVersion = reviewTag(staff, id);
+		assertThat(decision(staff, id, reviewVersion, "wrong", REJECT)).hasStatus(409);
+		ok(decision(staff, id, reviewVersion, "accept", "{\"outcome\":\"signed\",\"reason\":\"All pages checked\"}"), 201);
 		assertThat(call(HttpMethod.GET, "/v1/seller/home", owner, null)).hasStatusOk()
 			.bodyJson().extractingPath("$.active").isEqualTo(true);
 		assertThat(ok(call(HttpMethod.GET, CONTRACT, owner, null))).contains("signed", "paper", "Sarah Ahmed");

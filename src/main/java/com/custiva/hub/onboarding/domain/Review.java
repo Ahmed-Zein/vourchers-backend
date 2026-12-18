@@ -44,45 +44,39 @@ public record Review(UUID id, SellerId owner, Kind kind, int version, UUID revie
 		return new Status(kind, outcome, reason, at);
 	}
 
-	public Review claim(Operator actor, Instant now) {
+	public void requirePermission(Operator actor) {
 		if (!actor.decisions().contains(kind) || owner.value().equals(actor.id())) {
 			throw new ForbiddenException();
 		}
-		if (outcome != Outcome.PENDING || (reviewer != null && !reviewer.equals(actor.id()))) {
-			throw new ConflictException("review_unavailable", "Review is already claimed or closed");
-		}
-		return reviewer == null ? new Review(id, owner, kind, version + 1, actor.id(), outcome, null, now) : this;
 	}
 
-	public void requireClaim(Operator actor) {
-		if (!actor.decisions().contains(kind)
-				|| !actor.id().equals(reviewer) || outcome != Outcome.PENDING) {
+	public void requireOpen(Operator actor) {
+		requirePermission(actor);
+		if (outcome != Outcome.PENDING) {
 			throw new ForbiddenException();
 		}
 	}
 
 	public void requireEvidenceAccess(Operator actor) {
-		if (!actor.evidenceAccess() || !actor.decisions().contains(kind)
-				|| !actor.id().equals(reviewer) || outcome != Outcome.PENDING) {
+		requireOpen(actor);
+		if (!actor.evidenceAccess()) {
 			throw new ForbiddenException();
 		}
 	}
 
 	public Review decide(Operator actor, Outcome result, String explanation, Instant now) {
-		if (!actor.id().equals(reviewer) || !actor.decisions().contains(kind)) {
-			throw new ForbiddenException();
-		}
+		requireOpen(actor);
 		boolean allowed = switch (kind) {
 			case APPLICATION -> result == Outcome.APPROVED || result == Outcome.REJECTED || result == Outcome.FIXES_NEEDED;
 			case PAPER_SIGNATURE -> result == Outcome.SIGNED || result == Outcome.COPY_REJECTED;
 		};
-		if (outcome != Outcome.PENDING || !allowed) {
+		if (!allowed) {
 			throw new ConflictException("invalid_review_decision", "Decision does not apply to this review");
 		}
 		if (explanation == null || explanation.isBlank()) {
 			throw new InvalidFieldException("reason", "required", "A decision needs a reason");
 		}
-		return new Review(id, owner, kind, version + 1, reviewer, result, explanation.strip(), now);
+		return new Review(id, owner, kind, version + 1, actor.id(), result, explanation.strip(), now);
 	}
 
 }
