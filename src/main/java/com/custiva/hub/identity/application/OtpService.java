@@ -63,19 +63,20 @@ public class OtpService {
 	/** Does not reveal whether the phone has an account. */
 	@Transactional
 	public OtpChallenge requestSignIn(EgyptianMobile phone) {
-		return request(phone, Purpose.SIGN_IN, null);
+		return request(phone, Purpose.SIGN_IN, null, null);
 	}
 
 	@Transactional
-	public OtpChallenge requestSignUp(EgyptianMobile phone, String acceptedTermsVersion) {
+	public OtpChallenge requestSignUp(EgyptianMobile phone, String acceptedTermsVersion, String privacyVersion) {
 		terms.requireCurrent(acceptedTermsVersion);
-		return request(phone, Purpose.SIGN_UP, acceptedTermsVersion);
+		terms.requirePrivacy(privacyVersion);
+		return request(phone, Purpose.SIGN_UP, acceptedTermsVersion, privacyVersion);
 	}
 
-	private OtpChallenge request(EgyptianMobile phone, Purpose purpose, String acceptedTermsVersion) {
+	private OtpChallenge request(EgyptianMobile phone, Purpose purpose, String acceptedTermsVersion, String privacyVersion) {
 		Instant now = clock.instant();
 		String code = codes.generate();
-		OtpChallenge challenge = OtpChallenge.issue(phone, purpose, acceptedTermsVersion, codes.hash(code), now,
+		OtpChallenge challenge = OtpChallenge.issue(phone, purpose, acceptedTermsVersion, privacyVersion, codes.hash(code), now,
 				properties.otpResendCooldown());
 		send(challenge, code, now);
 		return challenge;
@@ -105,9 +106,14 @@ public class OtpService {
 		if (existing.isEmpty() && challenge.purpose() == Purpose.SIGN_IN) {
 			throw new NotFoundException("ACCOUNT_NOT_FOUND", "No account uses this phone number.");
 		}
+		if (challenge.purpose() == Purpose.SIGN_UP) {
+			terms.requireCurrent(challenge.acceptedTermsVersion());
+			terms.requirePrivacy(challenge.privacyVersion());
+		}
 		Account account = existing.orElseGet(() -> register(challenge.phone()));
 		if (challenge.purpose() == Purpose.SIGN_UP) {
 			terms.record(account.id(), challenge.acceptedTermsVersion());
+			terms.acknowledgePrivacy(account.id(), challenge.privacyVersion());
 		}
 		return new SignedIn(account, existing.isEmpty(), sessions.open(account.id()));
 	}

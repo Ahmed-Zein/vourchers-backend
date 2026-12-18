@@ -18,7 +18,7 @@ class OtpChallengeTest {
 	private static final Duration COOLDOWN = Duration.ofSeconds(60);
 
 	private final OtpChallenge challenge = OtpChallenge.issue(new EgyptianMobile("+201024458873"),
-			OtpChallenge.Purpose.SIGN_IN, null, "right", NOW, COOLDOWN);
+			OtpChallenge.Purpose.SIGN_IN, null, null, "right", NOW, COOLDOWN);
 
 	@Test
 	void acceptsTheRightCodeOnce() {

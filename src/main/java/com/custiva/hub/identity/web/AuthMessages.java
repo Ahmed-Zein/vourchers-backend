@@ -19,7 +19,8 @@ final class AuthMessages {
 	}
 
 	/** {@code acceptedTermsVersion} is required for sign-up; the service checks it. */
-	record OtpRequest(@NotNull OtpChallenge.Purpose purpose, @NotNull String phone, String acceptedTermsVersion) {
+	record OtpRequest(@NotNull OtpChallenge.Purpose purpose, @NotNull String phone, String acceptedTermsVersion,
+			String acknowledgedPrivacyVersion) {
 	}
 
 	record VerifyRequest(@NotNull @Pattern(regexp = "\\d{4}") String code) {

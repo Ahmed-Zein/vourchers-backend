@@ -78,13 +78,14 @@ final class OnboardingRequests {
 	record PersonalDetailsRequest(@NotBlank @Size(max = 50) String firstName, @NotBlank @Size(max = 50) String lastName,
 			@NotNull @Pattern(regexp = "[A-Z]{2}") String countryCode, @NotBlank String governorateId,
 			@NotBlank String jobTitle, @Size(max = 2000) @URL(regexp = "^https?://.*") String socialMediaUrl,
-			@NotNull @Min(1) Integer branchCount, @NotNull @Pattern(regexp = "\\d{9}") String taxCardNumber,
-			@NotBlank @Size(max = 30) String commercialRegisterNumber,
-			@NotNull List<@NotNull @Valid AuthorisedBrandRequest> authorisedBrands, String acceptedTermsVersion) {
+			@NotNull @Min(0) Integer branchCount, @Pattern(regexp = "\\d{9}") String taxCardNumber,
+			String commercialRegisterNumber,
+			@NotNull List<@NotNull @Valid AuthorisedBrandRequest> authorisedBrands, String acceptedTermsVersion,
+			String acknowledgedPrivacyVersion) {
 
 		PersonalDetails toDomain() {
 			return new PersonalDetails(firstName.strip(), lastName.strip(), countryCode, governorateId, jobTitle,
-					socialMediaUrl, branchCount, taxCardNumber, commercialRegisterNumber.strip(),
+					socialMediaUrl, branchCount, taxCardNumber, commercialRegisterNumber,
 					authorisedBrands.stream()
 						.map(brand -> new PersonalDetails.AuthorisedBrand(brand.brandName().strip(),
 								brand.certificateReference().strip()))

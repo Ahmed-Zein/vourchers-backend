@@ -44,6 +44,22 @@ class SellerJourneyTest {
 	}
 
 	@Test
+	void onlineSellerCanSkipBranchesButChangingTypeRechecksEvidence() {
+		String token = token(signUp());
+		ok(put(token, "/offering", "{\"offering\":\"market\"}"));
+		ok(put(token, "/seller-type", "{\"sellerType\":\"individual_seller\"}"));
+		ok(put(token, "/shop-details", """
+				{"kind":"market","name":"Sarah Supplies","sectors":["yarn_threads"]}"""));
+		String online = PERSONAL.formatted(0, "").replaceAll(",\"taxCardNumber\".*?,\"commercialRegisterNumber\":\"12458-9331\"", "");
+		assertThat(put(token, "/personal-details", online)).hasStatusOk().bodyJson()
+			.extractingPath("$.currentStep").isEqualTo("documents");
+		assertThat(put(token, "/seller-type", "{\"sellerType\":\"business_owner\"}")).hasStatusOk().bodyJson()
+			.extractingPath("$.currentStep").isEqualTo("personal_details");
+		assertThat(put(token, "/personal-details", online)).hasStatus(422);
+		ok(put(token, "/personal-details", PERSONAL.formatted(0, "")));
+	}
+
+	@Test
 	void sellerRegistersAndComesBack() {
 		String session = signUp();
 		assertThat((Boolean) JsonPath.read(session, "$.isNewAccount")).isTrue();
@@ -169,7 +185,7 @@ class SellerJourneyTest {
 		ok(put(token, "/shop-details", "{\"kind\":\"market\",\"name\":\"Shop\",\"sectors\":[\"yarn_threads\"]}"));
 		assertThat(put(token, "/personal-details", PERSONAL.formatted(1, ""))).hasStatus(422)
 			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("acceptedTermsVersion");
-		ok(put(token, "/personal-details", PERSONAL.formatted(1, ",\"acceptedTermsVersion\":\"local-draft\"")));
+		ok(put(token, "/personal-details", PERSONAL.formatted(1, ",\"acceptedTermsVersion\":\"local-draft\",\"acknowledgedPrivacyVersion\":\"local-draft\"")));
 	}
 
 	@Test
@@ -252,7 +268,7 @@ class SellerJourneyTest {
 	}
 
 	private MvcTestResult requestCode(String purpose) {
-		String terms = purpose.equals("sign_up") ? ",\"acceptedTermsVersion\":\"local-draft\"" : "";
+		String terms = purpose.equals("sign_up") ? ",\"acceptedTermsVersion\":\"local-draft\",\"acknowledgedPrivacyVersion\":\"local-draft\"" : "";
 		return post("/v1/auth/otp/challenges",
 				"{\"purpose\":\"%s\",\"phone\":\"%s\"%s}".formatted(purpose, phone, terms));
 	}

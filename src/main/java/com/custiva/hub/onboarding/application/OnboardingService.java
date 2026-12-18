@@ -73,13 +73,16 @@ public class OnboardingService implements SellerOnboardings {
 
 	/** @param acceptedTermsVersion needed only when the seller has not accepted any terms yet (Google sign-up) */
 	public OnboardingView providePersonalDetails(SellerId sellerId, PersonalDetails details,
-			String acceptedTermsVersion) {
+			String acceptedTermsVersion, String acknowledgedPrivacyVersion) {
 		requireCodes("jobTitle", CatalogGroup.JOB_TITLES, List.of(details.jobTitle()));
 		if (!locations.governorateExists(details.governorateId(), details.countryCode())) {
 			throw new InvalidFieldException("governorateId", "UNKNOWN", "Choose a governorate from the list.");
 		}
-		if (terms.acceptedVersion(sellerId).isEmpty()) {
-			terms.requireCurrent(acceptedTermsVersion);
+		terms.checkConsent(sellerId, acceptedTermsVersion, acknowledgedPrivacyVersion);
+		if (acknowledgedPrivacyVersion != null) {
+			terms.acknowledgePrivacy(sellerId, acknowledgedPrivacyVersion);
+		}
+		if (acceptedTermsVersion != null) {
 			terms.record(sellerId, acceptedTermsVersion);
 		}
 		return change(sellerId, onboarding -> onboarding.providePersonalDetails(details));

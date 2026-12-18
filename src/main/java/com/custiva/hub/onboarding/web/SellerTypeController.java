@@ -1,6 +1,7 @@
 package com.custiva.hub.onboarding.web;
 
 import java.util.Arrays;
+import java.util.List;
 
 import com.custiva.hub.onboarding.domain.Offering;
 import com.custiva.hub.onboarding.domain.SellerType;
@@ -14,7 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class SellerTypeController {
 
-	record SellerTypeOption(SellerType code, String label, String description, ShopDetails.Kind shopDetailsKind) {
+	record SellerTypeOption(SellerType code, String label, String description, ShopDetails.Kind shopDetailsKind,
+			int minBranchCount, List<String> requiredEvidence) {
 	}
 
 	@GetMapping("/catalog/seller-types")
@@ -41,7 +43,8 @@ class SellerTypeController {
 	}
 
 	private static SellerTypeOption option(SellerType type, String label, String description) {
-		return new SellerTypeOption(type, label, description, type.shopDetailsKind());
+		return new SellerTypeOption(type, label, description, type.shopDetailsKind(), type.minBranchCount(),
+				type.requiredEvidence());
 	}
 
 }

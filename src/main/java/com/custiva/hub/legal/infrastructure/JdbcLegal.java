@@ -49,6 +49,28 @@ class JdbcLegal implements LegalDocuments, TermsConsent {
 	}
 
 	@Override
+	public void requirePrivacy(String version) {
+		if (current(LegalDocument.Type.PRIVACY_POLICY).filter(doc -> doc.version().equals(version)).isEmpty()) {
+			throw new InvalidFieldException("acknowledgedPrivacyVersion", "PRIVACY_REQUIRED",
+					"Acknowledge the current privacy policy.");
+		}
+	}
+
+	@Override
+	public void acknowledgePrivacy(SellerId seller, String version) {
+		jdbc.sql("insert into privacy_acknowledgement values (?, ?, ?) on conflict do nothing")
+			.params(seller.value(), version, Timestamp.from(clock.instant())).update();
+	}
+
+	@Override
+	public void checkConsent(SellerId seller, String terms, String privacy) {
+		requireCurrent(terms != null ? terms : acceptedVersion(seller).orElse(null));
+		requirePrivacy(privacy != null ? privacy : jdbc.sql("""
+				select version from privacy_acknowledgement where seller_id = ?
+				order by acknowledged_at desc limit 1""").param(seller.value()).query(String.class).optional().orElse(null));
+	}
+
+	@Override
 	public void record(SellerId sellerId, String version) {
 		jdbc.sql("""
 				insert into terms_acceptance (seller_id, version, accepted_at) values (?, ?, ?)

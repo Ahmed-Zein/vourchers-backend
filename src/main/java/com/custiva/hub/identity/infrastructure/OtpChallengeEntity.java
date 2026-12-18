@@ -27,6 +27,8 @@ class OtpChallengeEntity {
 
 	private String acceptedTermsVersion;
 
+	private String privacyVersion;
+
 	@Enumerated(EnumType.STRING)
 	private OtpChannel channel;
 
@@ -54,6 +56,7 @@ class OtpChallengeEntity {
 		phone = source.phone().value();
 		purpose = source.purpose();
 		acceptedTermsVersion = source.acceptedTermsVersion();
+		privacyVersion = source.privacyVersion();
 		channel = source.channel();
 		codeHash = source.codeHash();
 		attemptsRemaining = source.attemptsRemaining();
@@ -63,7 +66,7 @@ class OtpChallengeEntity {
 	}
 
 	OtpChallenge toDomain() {
-		return new OtpChallenge(id, new EgyptianMobile(phone), purpose, acceptedTermsVersion, channel, codeHash,
+		return new OtpChallenge(id, new EgyptianMobile(phone), purpose, acceptedTermsVersion, privacyVersion, channel, codeHash,
 				attemptsRemaining, expiresAt, resendAvailableAt, consumed);
 	}
 

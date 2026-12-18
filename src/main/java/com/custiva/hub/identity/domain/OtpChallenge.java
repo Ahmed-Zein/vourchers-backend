@@ -32,6 +32,8 @@ public class OtpChallenge {
 
 	private final String acceptedTermsVersion;
 
+	private final String privacyVersion;
+
 	private OtpChannel channel;
 
 	private String codeHash;
@@ -45,13 +47,14 @@ public class OtpChallenge {
 	private boolean consumed;
 
 	/** Rebuilds saved state. For repositories only. */
-	public OtpChallenge(UUID id, EgyptianMobile phone, Purpose purpose, String acceptedTermsVersion,
+	public OtpChallenge(UUID id, EgyptianMobile phone, Purpose purpose, String acceptedTermsVersion, String privacyVersion,
 			OtpChannel channel, String codeHash, int attemptsRemaining, Instant expiresAt, Instant resendAvailableAt,
 			boolean consumed) {
 		this.id = Objects.requireNonNull(id);
 		this.phone = Objects.requireNonNull(phone);
 		this.purpose = Objects.requireNonNull(purpose);
 		this.acceptedTermsVersion = acceptedTermsVersion;
+		this.privacyVersion = privacyVersion;
 		this.channel = channel;
 		this.codeHash = codeHash;
 		this.attemptsRemaining = attemptsRemaining;
@@ -61,9 +64,9 @@ public class OtpChallenge {
 	}
 
 	/** The first code always goes by SMS. {@code acceptedTermsVersion} is null for sign-in. */
-	public static OtpChallenge issue(EgyptianMobile phone, Purpose purpose, String acceptedTermsVersion,
+	public static OtpChallenge issue(EgyptianMobile phone, Purpose purpose, String acceptedTermsVersion, String privacyVersion,
 			String codeHash, Instant now, Duration resendCooldown) {
-		return new OtpChallenge(UUID.randomUUID(), phone, purpose, acceptedTermsVersion, OtpChannel.SMS, codeHash,
+		return new OtpChallenge(UUID.randomUUID(), phone, purpose, acceptedTermsVersion, privacyVersion, OtpChannel.SMS, codeHash,
 				MAX_ATTEMPTS, now.plus(VALIDITY), now.plus(resendCooldown), false);
 	}
 
@@ -129,6 +132,10 @@ public class OtpChallenge {
 
 	public Purpose purpose() {
 		return purpose;
+	}
+
+	public String privacyVersion() {
+		return privacyVersion;
 	}
 
 	public String acceptedTermsVersion() {

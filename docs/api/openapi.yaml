@@ -59,7 +59,7 @@ paths:
               signIn:
                 value: { purpose: sign_in, phone: '+201024458873' }
               signUp:
-                value: { purpose: sign_up, phone: '+201024458873', acceptedTermsVersion: '2026-12-01' }
+                value: { purpose: sign_up, phone: '+201024458873', acceptedTermsVersion: '2026-12-01', acknowledgedPrivacyVersion: '2026-12-01' }
       responses:
         '201':
           description: Code sent
@@ -383,11 +383,11 @@ paths:
                     items: { $ref: '#/components/schemas/SellerTypeOption' }
               example:
                 data:
-                  - { code: individual_seller, label: An Individual Seller, description: 'You sell products as an individual, working from home or online', shopDetailsKind: market }
-                  - { code: educator, label: Educator / Trainer, description: 'You teach independently as an individual, offering live sessions, workshops, or pre-recorded lessons', shopDetailsKind: education }
-                  - { code: business_owner, label: Business Owner, description: 'You operate a registered business entity, commercial workshop, store, or company.', shopDetailsKind: market }
-                  - { code: maker, label: MakeSell / Artisan / Manufacturer, description: You make products that help handmade makers create their own, shopDetailsKind: workshop }
-                  - { code: institution, label: 'Institution, academy', description: 'You represent an established educational facility, training academy, school, learning center etc...', shopDetailsKind: education }
+                  - { code: individual_seller, label: An Individual Seller, description: 'You sell products as an individual, working from home or online', shopDetailsKind: market, minBranchCount: 0, requiredEvidence: [] }
+                  - { code: educator, label: Educator / Trainer, description: 'You teach independently as an individual, offering live sessions, workshops, or pre-recorded lessons', shopDetailsKind: education, minBranchCount: 0, requiredEvidence: [] }
+                  - { code: business_owner, label: Business Owner, description: 'You operate a registered business entity, commercial workshop, store, or company.', shopDetailsKind: market, minBranchCount: 0, requiredEvidence: [taxCardNumber, commercialRegisterNumber] }
+                  - { code: maker, label: MakeSell / Artisan / Manufacturer, description: You make products that help handmade makers create their own, shopDetailsKind: workshop, minBranchCount: 0, requiredEvidence: [] }
+                  - { code: institution, label: 'Institution, academy', description: 'You represent an established educational facility, training academy, school, learning center etc...', shopDetailsKind: education, minBranchCount: 0, requiredEvidence: [taxCardNumber, commercialRegisterNumber] }
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
   /catalog/options:
@@ -766,6 +766,8 @@ paths:
       operationId: setPersonalDetails
       summary: Save personal and commercial details (stepper step 2)
       description: |
+        Zero branches skips A09. Business owners and institutions must provide both commercial numbers.
+        Supply current terms and privacy versions unless already recorded.
         `branchCount` sets the number of slots on A09a. Lowering it below a filled slot
         returns 409 `BRANCH_SLOTS_IN_USE`.
       x-screens: [A08a, A08b]
@@ -946,10 +948,11 @@ components:
         phone: { $ref: '#/components/schemas/EgyptianMobile' }
     SignUpOtpRequest:
       type: object
-      required: [purpose, phone, acceptedTermsVersion]
+      required: [purpose, phone, acceptedTermsVersion, acknowledgedPrivacyVersion]
       properties:
         purpose: { type: string, const: sign_up }
         phone: { $ref: '#/components/schemas/EgyptianMobile' }
+        acknowledgedPrivacyVersion: { type: string, description: Current privacy_policy version acknowledged by the seller }
         acceptedTermsVersion:
           type: string
           description: '`version` of the seller_terms document the user ticked. Must be current.'
@@ -1007,11 +1010,15 @@ components:
 
     SellerTypeOption:
       type: object
-      required: [code, label, description, shopDetailsKind]
+      required: [code, label, description, shopDetailsKind, minBranchCount, requiredEvidence]
       properties:
         code: { $ref: '#/components/schemas/SellerType' }
         label: { type: string }
         description: { type: string }
+        minBranchCount: { type: integer, minimum: 0 }
+        requiredEvidence:
+          type: array
+          items: { type: string, enum: [taxCardNumber, commercialRegisterNumber] }
         shopDetailsKind:
           description: Which shop details form opens next
           $ref: '#/components/schemas/ShopDetailsKind'
@@ -1103,7 +1110,7 @@ components:
 
     PersonalDetails:
       type: object
-      required: [firstName, lastName, countryCode, governorateId, jobTitle, branchCount, taxCardNumber, commercialRegisterNumber, authorisedBrands]
+      required: [firstName, lastName, countryCode, governorateId, jobTitle, branchCount, authorisedBrands]
       properties:
         firstName: { type: string, minLength: 1, maxLength: 50 }
         lastName: { type: string, minLength: 1, maxLength: 50 }
@@ -1111,9 +1118,9 @@ components:
         governorateId: { type: string }
         jobTitle: { type: string, description: Code from the job_titles catalog group }
         socialMediaUrl: { type: [string, 'null'], format: uri }
-        branchCount: { type: integer, minimum: 1 }
-        taxCardNumber: { type: string, pattern: '^\d{9}$', description: Digits only; the app adds the separators }
-        commercialRegisterNumber: { type: string, minLength: 1, maxLength: 30 }
+        branchCount: { type: integer, minimum: 0 }
+        taxCardNumber: { type: [string, 'null'], pattern: '^\d{9}$', description: Digits only; the app adds the separators }
+        commercialRegisterNumber: { type: [string, 'null'], minLength: 1, maxLength: 30 }
         authorisedBrands:
           type: array
           description: Empty means the authorised dealership toggle is off.
@@ -1128,10 +1135,11 @@ components:
         - $ref: '#/components/schemas/PersonalDetails'
         - type: object
           properties:
+            acknowledgedPrivacyVersion: { type: string, description: Required if missing or outdated }
             acceptedTermsVersion:
               type: string
               description: |
-                Required only while `seller.acceptedTermsVersion` is null (Google sign-up).
+                Required if missing or outdated.
                 Covers the "By creating an account you agree..." footer.
 
     BranchInput:

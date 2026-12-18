@@ -13,10 +13,31 @@ public record PersonalDetails(String firstName, String lastName, String countryC
 		String commercialRegisterNumber, List<AuthorisedBrand> authorisedBrands) {
 
 	public PersonalDetails {
-		if (branchCount < 1) {
-			throw new InvalidFieldException("branchCount", "INVALID", "Enter at least 1 branch.");
+		if (branchCount < 0) {
+			throw new InvalidFieldException("branchCount", "INVALID", "Branch count cannot be negative.");
+		}
+		if (commercialRegisterNumber != null) {
+			commercialRegisterNumber = commercialRegisterNumber.strip();
+			if (commercialRegisterNumber.isEmpty() || commercialRegisterNumber.length() > 30) {
+				throw new InvalidFieldException("commercialRegisterNumber", "INVALID", "Enter 1 to 30 characters.");
+			}
 		}
 		authorisedBrands = List.copyOf(authorisedBrands);
+	}
+
+	String missingField(SellerType type) {
+		if (branchCount < type.minBranchCount()) {
+			return "branchCount";
+		}
+		if (!type.requiredEvidence().isEmpty()) {
+			if (taxCardNumber == null) {
+				return "taxCardNumber";
+			}
+			if (commercialRegisterNumber == null) {
+				return "commercialRegisterNumber";
+			}
+		}
+		return null;
 	}
 
 	public record AuthorisedBrand(String brandName, String certificateReference) {

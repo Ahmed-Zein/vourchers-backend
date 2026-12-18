@@ -59,7 +59,7 @@ class AuthController {
 		EgyptianMobile phone = new EgyptianMobile(request.phone());
 		OtpChallenge challenge = switch (request.purpose()) {
 			case SIGN_IN -> otp.requestSignIn(phone);
-			case SIGN_UP -> otp.requestSignUp(phone, request.acceptedTermsVersion());
+			case SIGN_UP -> otp.requestSignUp(phone, request.acceptedTermsVersion(), request.acknowledgedPrivacyVersion());
 		};
 		return OtpChallengeResponse.of(challenge, clock.instant());
 	}

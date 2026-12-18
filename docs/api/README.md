@@ -9,7 +9,7 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It was derived from the 24 
 | 1-3 | A01a-c Onboarding slides | None (static) |
 | 4 | A01d Welcome | Local email/password sign-up and sign-in. Google deferred |
 | 5 | A02 Sign in | `POST /auth/otp/challenges` (`sign_in`) |
-| 6 | A03 Add phone number | `GET /legal-documents/seller_terms`, `POST /auth/otp/challenges` (`sign_up`) |
+| 6 | A03 Add phone number | `GET /legal-documents/seller_terms`, `GET /legal-documents/privacy_policy`, `POST /auth/otp/challenges` (`sign_up`) |
 | 7-9 | A04a-c Verify code | `POST /auth/otp/challenges/{id}/verify`, `POST .../resend` |
 | 10 | A05 What are you offering? | `PUT /seller/onboarding/offering` |
 | 11 | A06 Seller type | `GET /catalog/seller-types`, `PUT /seller/onboarding/seller-type` |
@@ -37,6 +37,8 @@ These exist only in the `local` profile, so the apps can be built before Google 
 - `POST /auth/password/sign-up` and `POST /auth/password/sign-in`: email and password instead of Google. They return the same `Session`.
 - `GET /auth/otp/codes/{phone}`: the last code sent to a phone, for A04.
 
+A03 records current terms and privacy versions on successful verification. At A08, supply either version if missing or outdated. A06 returns minBranchCount and requiredEvidence. Recheck them after every type change.
+
 ## Decisions and open questions
 
 Each row says what the contract does today, so work can start before it is answered.
@@ -46,12 +48,12 @@ Each row says what the contract does today, so work can start before it is answe
 | 1 | The text says 6-digit code; A04 draws 4 boxes | 4 digits, fixed to 1234 locally until Twilio integration |
 | 2 | A04a's correct code leads to A05, even for a returning seller | Route by `onboarding.currentStep`; a finished seller goes to the app home |
 | 3 | Deferred Google sign-up skips phone and terms ("to be confirmed") | Allowed. Phone stays null; terms are accepted at A08. Nothing collects the phone later |
-| 4 | Tax card and commercial register are required for everyone, including individuals working from home; A06 says documents depend on type | Required for everyone, as drawn |
+| 4 | Tax card and commercial register are required for everyone, including individuals working from home; A06 says documents depend on type | Require both for business owners and institutions. Optional for the other three types |
 | 5 | "Both" sellers still see one shop details form, chosen by seller type | One form, so a "Both" individual seller never says what they teach |
 | 6 | A05 says the offering limits seller types; A06 shows all five and gives no mapping | Market: individual, business owner, maker. Educational & services: educator, institution, maker. Both: all. Defined in `SellerType` |
 | 7 | Business Owner uses the A07a list ("assumed") | Yes |
 | 8 | Confirm is enabled with 1 of 5 branches filled | At least one branch is enough |
-| 9 | Number of branches is required, with no option for online-only sellers | Minimum 1; no maximum |
+| 9 | Number of branches is required, with no option for online-only sellers | Minimum zero per type. Zero skips branches. Positive counts require one saved branch |
 | 10 | Social media is optional on A08a, required on A08b | Optional |
 | 11 | A09c marks no field as required | Pin, governorate, city and address details are required; landmark, phone and name are optional |
 | 12 | A09c shows a "Workshop" chip with no explanation | Left out |

@@ -60,10 +60,10 @@ public class SellerOnboarding {
 		if (shopDetails == null) {
 			return OnboardingStep.SHOP_DETAILS;
 		}
-		if (personalDetails == null) {
+		if (personalDetails == null || personalDetails.missingField(sellerType) != null) {
 			return OnboardingStep.PERSONAL_DETAILS;
 		}
-		return branchesConfirmed ? OnboardingStep.DOCUMENTS : OnboardingStep.BRANCHES;
+		return personalDetails.branchCount() == 0 || branchesConfirmed ? OnboardingStep.DOCUMENTS : OnboardingStep.BRANCHES;
 	}
 
 	/** Clears the seller type and shop details when the type is not available for the new offering. */
@@ -101,6 +101,10 @@ public class SellerOnboarding {
 		requireReached(OnboardingStep.PERSONAL_DETAILS);
 		if (!branches.isEmpty() && branches.lastKey() > details.branchCount()) {
 			throw new ConflictException("BRANCH_SLOTS_IN_USE", "Branch " + branches.lastKey() + " is already filled in.");
+		}
+		String missing = details.missingField(sellerType);
+		if (missing != null) {
+			throw new InvalidFieldException(missing, "REQUIRED", "Required for this seller type.");
 		}
 		personalDetails = details;
 	}

@@ -53,7 +53,8 @@ class OnboardingController {
 	@PutMapping("/personal-details")
 	OnboardingView personalDetails(@AuthenticationPrincipal Jwt token,
 			@Valid @RequestBody PersonalDetailsRequest request) {
-		return onboarding.providePersonalDetails(seller(token), request.toDomain(), request.acceptedTermsVersion());
+		return onboarding.providePersonalDetails(seller(token), request.toDomain(), request.acceptedTermsVersion(),
+				request.acknowledgedPrivacyVersion());
 	}
 
 	@PutMapping("/branches/{slot}")
