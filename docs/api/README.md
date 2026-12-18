@@ -24,7 +24,9 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 r
 | 17 | A09c Branch address | `GET /locations/governorates`, `GET /locations/cities`, `PUT /seller/onboarding/branches/{slot}` |
 | A10a–d | Identity images | `GET /seller/application`, `PUT` or `GET /seller/application/id-images/{side}`, `POST /seller/application/submissions` |
 | A11, A12a–c, A14a/d/e | Application result | `GET /seller/application` returns progress and decisions. Correct a flagged number with PATCH on that path. Replace flagged images with PUT, then reuse submissions. POST `/seller/application/review-requests` for reconsideration. |
-| A12d–j, A13, A14b/c | Agreement and paper check | Separate paper review history. Signing and home follow in Phase 5 |
+| A12a, A13 | Consent and plan | PUT `/seller/consents/{type}`, optional PUT `/seller/contract/discount-selection` |
+| A12d–f | Agreement and receipt | GET `/seller/contract`, GET `/seller/contract/document`, POST `/seller/contract/signatures` |
+| A14a–e, A15 | Home and optional support | GET `/seller/home` |
 
 Review ownership comes from the submitted record. Only a designated Operator with the relevant grant and claim may decide or read submitted evidence. The seller sees the saved result without internal reviewer details. A returned paper copy leaves the application verdict intact.
 
@@ -81,8 +83,14 @@ Confirmation submits immediately. POST with no body and a new Idempotency-Key. R
 
 Set `CUSTIVA_MAPS_URL` to an approved Nominatim-compatible base URL with search and reverse endpoints. The adapter requests English Egyptian addresses and matches known place names to catalog IDs. Unmatched IDs remain null for manual selection. A missing or unavailable provider returns 503. Tests use a local HTTP fixture.
 
+## Agreement and activation
+
+Use the approved seller’s bearer token. Read the contract and pass its quoted ETag in If-Match for edits. Missing or stale headers return 428 or 412. A changed discount updates the agreement version. The first two options take a percentage above 0 through 100 pending confirmation. The combined option takes no rate. Pricing and renewal rules remain open.
+
+For digital signing submit the full name, agreementVersion, refundVersion, offersVersion and agreed=true with a new Idempotency-Key. An identical retry returns the original receipt. The name is a declaration. The demo binds it to the authenticated seller and time. No automated ID matching or email delivery. A signed seller needs current terms and privacy for activation. Home grants no deal operations. Set CUSTIVA_SUPPORT_WHATSAPP only after confirming A15.
+
 ## Not covered
 
-- Contracts and activation from A12d onward.
+- Production legal content, signature verification requirements and external delivery.
 - A13 Terms screen: the endpoint is inferred from the link on A03.
 - Vouchers/offers: A01c mentions selling offers and scanning them, but no screen shows this.

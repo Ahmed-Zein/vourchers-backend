@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
   title: Custiva Seller Onboarding API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Contract derived from the seller onboarding screens A01a-A11.
     See README.md for the screen-to-endpoint map and open questions.
 
-    A10 accepts ID images and confirmation. A11 and A12a-c show application outcomes. Contract signing and activation are future work.
+    A10 accepts ID images and confirmation. A11 and A12a-c show application outcomes. A12d through A14 cover agreement review, signing and activation.
     Application review and paper signature review have independent outcomes.
     Private evidence uses opaque references. Storage paths and encryption keys are never response fields.
 
@@ -28,6 +28,8 @@ tags:
   - name: Catalog
   - name: Locations
   - name: Onboarding
+  - name: Signing
+    description: Seller agreements and activation.
   - name: Reviews
     description: Local Operator review of submitted applications.
 
@@ -1125,11 +1127,152 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '428': { $ref: '#/components/responses/MissingVersion' }
 
+  /seller/consents/{type}:
+    put:
+      tags: [Signing]
+      operationId: recordConsent
+      summary: Record current terms or privacy acknowledgement
+      x-screens: [A03, A08a, A13]
+      description: Use accept for seller_terms or acknowledge for privacy_policy. Repeating the same version preserves the first timestamp.
+      parameters:
+        - $ref: '#/components/parameters/ConsentType'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Consent' }
+      responses:
+        '200':
+          description: Recorded consent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Consent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /seller/contract:
+    get:
+      tags: [Signing]
+      operationId: getContract
+      summary: Review your agreement after application approval
+      x-screens: [A12a, A12d, A12e, A12f, A13]
+      description: Read-only. Renew any outdated consent before signing. The contract ETag applies to changes.
+      responses:
+        '200':
+          description: Review your agreement after application approval
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/contract/document:
+    get:
+      tags: [Signing]
+      operationId: downloadAgreement
+      summary: Download the agreement or signed document
+      x-screens: [A12d, A12f, A12g]
+      responses:
+        '200':
+          description: Private printable PDF or accepted paper original
+          content:
+            application/pdf: {}
+            image/jpeg: {}
+            image/png: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/contract/discount-selection:
+    put:
+      tags: [Signing]
+      operationId: selectDiscount
+      summary: Choose an optional discount before signing
+      x-screens: [A12a]
+      description: Use a percentage above zero through 100 for permanent or fixed. Omit the percentage for combined. Skip this operation to leave the plan unset.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Discount' }
+      responses:
+        '200':
+          description: Choose an optional discount before signing
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/contract/signatures:
+    post:
+      tags: [Signing]
+      operationId: signContract
+      summary: Sign the exact agreement and both annexes
+      x-screens: [A12d, A12e, A12f]
+      description: Requires current consent and explicit agreement. Replay the same key, original ETag and body to retrieve the receipt.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Signature' }
+      responses:
+        '201':
+          description: Sign the exact agreement and both annexes
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contract' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '412': { $ref: '#/components/responses/StaleVersion' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '428': { $ref: '#/components/responses/MissingVersion' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  /seller/home:
+    get:
+      tags: [Signing]
+      operationId: sellerHome
+      summary: Read seller status and permitted actions without changing activation
+      x-screens: [A14a, A14b, A14c, A14d, A14e, A15]
+      responses:
+        '200':
+          description: Unavailable metrics are null. Activation alone grants no deal privileges.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Home' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
 
   parameters:
+    ConsentType:
+      name: type
+      in: path
+      required: true
+      schema: { type: string, enum: [seller_terms, privacy_policy] }
     RequestKey:
       in: header
       name: Idempotency-Key
@@ -1516,7 +1659,7 @@ components:
       properties:
         nextAction:
           type: string
-          enum: [offering, seller_type, shop_details, personal_details, branches, documents, check_status, correct_application, view_rejection, review_agreement]
+          enum: [offering, seller_type, shop_details, personal_details, branches, documents, check_status, correct_application, view_rejection, review_agreement, renew_consent, home, send_copy, check_signature, replace_copy]
         currentStep:
           description: First unfinished step
           $ref: '#/components/schemas/OnboardingStep'
@@ -1623,7 +1766,7 @@ components:
           items: { type: string, enum: [front, back] }
         submittedAt: { type: [string, 'null'], format: date-time }
         targetAt: { type: [string, 'null'], format: date-time }
-        nextAction: { type: string, enum: [upload_front, upload_back, confirm, check_status, correct_application, resubmit, view_rejection, review_agreement] }
+        nextAction: { type: string, enum: [upload_front, upload_back, confirm, check_status, correct_application, resubmit, view_rejection, review_agreement, renew_consent, home, send_copy, check_signature, replace_copy] }
         corrections:
           type: array
           items:
@@ -1639,6 +1782,81 @@ components:
         eligibleCategories:
           type: array
           items: { type: string }
+    Consent:
+      type: object
+      required: [version, action]
+      properties:
+        version: { type: string }
+        action: { type: string, enum: [accept, acknowledge] }
+      example: { version: local-draft, action: accept }
+    Discount:
+      type: object
+      required: [optionCode]
+      properties:
+        optionCode: { type: string, enum: [permanent, fixed, combined] }
+        percentage: { type: [number, 'null'], exclusiveMinimum: 0, maximum: 100 }
+      example: { optionCode: permanent, percentage: 10 }
+    Signature:
+      type: object
+      required: [agreementVersion, refundVersion, offersVersion, fullName, agreed]
+      properties:
+        agreementVersion: { type: string }
+        refundVersion: { type: string }
+        offersVersion: { type: string }
+        fullName: { type: string, minLength: 1, maxLength: 150 }
+        agreed: { type: boolean, const: true }
+      example: { agreementVersion: local-draft-0, refundVersion: local-draft, offersVersion: local-draft, fullName: Test Seller, agreed: true }
+    Support:
+      type: [object, 'null']
+      properties:
+        whatsapp: { type: string }
+        reference: { type: string }
+    Contract:
+      type: object
+      required: [version, status, agreementVersion, agreement, refundVersion, refundAnnex, offersVersion, offersAnnex, discountOptions, consentCurrent, active, nextAction]
+      properties:
+        version: { type: integer }
+        status: { type: string, enum: [ready, signed] }
+        agreementVersion: { type: string }
+        agreement: { type: string }
+        refundVersion: { type: string }
+        refundAnnex: { type: string }
+        offersVersion: { type: string }
+        offersAnnex: { type: string }
+        discountOptions: { type: array, items: { type: string } }
+        discount:
+          oneOf:
+            - $ref: '#/components/schemas/Discount'
+            - type: 'null'
+        consentCurrent: { type: boolean }
+        active: { type: boolean }
+        nextAction: { type: string }
+        support: { $ref: '#/components/schemas/Support' }
+        receipt:
+          type: [object, 'null']
+          properties:
+            reference: { type: string, format: uuid }
+            signer: { type: string }
+            signedAt: { type: string, format: date-time }
+            method: { type: string, enum: [digital, paper] }
+            agreementVersion: { type: string }
+    Home:
+      type: object
+      required: [applicationStatus, contractStatus, active, nextAction, allowedActions, deals, metrics]
+      properties:
+        applicationStatus: { type: string }
+        contractStatus: { type: [string, 'null'] }
+        active: { type: boolean }
+        nextAction: { type: string }
+        allowedActions: { type: array, items: { type: string } }
+        deals: { type: array, maxItems: 0, items: {} }
+        metrics:
+          type: object
+          properties:
+            redeemedToday: { type: [integer, 'null'] }
+            soldThisWeek: { type: [integer, 'null'] }
+            dueEgp: { type: [number, 'null'] }
+        support: { $ref: '#/components/schemas/Support' }
     Problem:
       type: object
       description: RFC 9457 problem details plus a stable `code`

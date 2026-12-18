@@ -200,6 +200,86 @@ class SellerJourneyTest {
 		assertThat(reconsider(owner, tag(owner), "late")).hasStatus(409);
 	}
 
+	private static final String CONTRACT = "/v1/seller/contract";
+
+	private String approved() throws Exception {
+		String owner = onlineTrainer();
+		String id = submitted(owner);
+		String actor = operatorToken();
+		ok(decision(actor, id, claim(actor, id), "approve", "{\"outcome\":\"approved\",\"reason\":\"Verified\"}"), 201);
+		return owner;
+	}
+
+	private MvcTestResult contractChange(String owner, HttpMethod method, String path, String tag, String body) {
+		return mvc.method(method).uri(CONTRACT + path).header("Authorization", "Bearer " + owner)
+			.header("If-Match", tag).header("Idempotency-Key", "seller-action")
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	private static final String SIGNATURE = """
+			{"agreementVersion":"local-draft-0","refundVersion":"local-draft","offersVersion":"local-draft",
+			"fullName":"Sarah Ahmed","agreed":true}""";
+
+	@Test
+	void signingRequiresApprovalCurrentVersionsAndExplicitAgreement() throws Exception {
+		String stranger = token(signUp());
+		assertThat(call(HttpMethod.GET, CONTRACT, stranger, null)).hasStatus(409);
+		assertThat(call(HttpMethod.GET, "/v1/seller/home", stranger, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.active").isEqualTo(false);
+		newPhone();
+		String owner = approved();
+		var ready = call(HttpMethod.GET, CONTRACT, owner, null);
+		assertThat(ready).hasStatusOk().bodyJson().extractingPath("$.active").isEqualTo(false);
+		String tag = ready.getResponse().getHeader("ETag");
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE.replace("true", "false")))
+			.hasStatus(422);
+		assertThat(contractChange(owner, HttpMethod.PUT, "/discount-selection", tag,
+				"{\"optionCode\":\"permanent\",\"percentage\":110}")).hasStatus(422);
+		var changed = contractChange(owner, HttpMethod.PUT, "/discount-selection", tag,
+				"{\"optionCode\":\"permanent\",\"percentage\":10}");
+		assertThat(changed).hasStatusOk();
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", tag, SIGNATURE)).hasStatus(412);
+		String updated = changed.getResponse().getHeader("ETag");
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", updated, SIGNATURE)).hasStatus(409);
+		String valid = SIGNATURE.replace("local-draft-0", "local-draft-1");
+		String result = ok(contractChange(owner, HttpMethod.POST, "/signatures", updated, valid), 201);
+		assertThat(ok(contractChange(owner, HttpMethod.POST, "/signatures", updated, valid), 201)).isEqualTo(result);
+		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", updated, valid.replace("Sarah", "Other")))
+			.hasStatus(409);
+		assertThat(call(HttpMethod.GET, CONTRACT + "/document", stranger, null)).hasStatus(409);
+		var pdf = call(HttpMethod.GET, CONTRACT + "/document", owner, null);
+		assertThat(pdf).hasStatusOk().hasContentType(MediaType.APPLICATION_PDF);
+		try (var signed = org.apache.pdfbox.Loader.loadPDF(pdf.getResponse().getContentAsByteArray())) {
+			assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(signed))
+				.contains("Sarah Ahmed", "Refund annex", "Offers and promotions");
+		}
+		assertThat(call(HttpMethod.GET, "/v1/seller/home", owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.active").isEqualTo(true);
+		assertThat(call(HttpMethod.GET, "/v1/seller/onboarding", owner, null)).hasStatusOk().bodyJson()
+			.extractingPath("$.nextAction").isEqualTo("home");
+	}
+
+	@Test
+	void changedConsentSuspendsActivationUntilRenewed() throws Exception {
+		String owner = approved();
+		ok(contractChange(owner, HttpMethod.POST, "/signatures", "\"0\"", SIGNATURE), 201);
+		jdbc.sql("insert into legal_document values ('PRIVACY_POLICY','new-test','Test','Synthetic',?)")
+			.param(java.sql.Timestamp.from(clock.instant())).update();
+		try {
+			assertThat(call(HttpMethod.GET, "/v1/seller/home", owner, null)).hasStatusOk().bodyJson()
+				.extractingPath("$.active").isEqualTo(false);
+			String path = "/v1/seller/consents/privacy_policy";
+			assertThat(call(HttpMethod.PUT, path, owner, "{\"action\":\"accept\",\"version\":\"new-test\"}")).hasStatus(422);
+			clock.advance(Duration.ofSeconds(1));
+			ok(call(HttpMethod.PUT, path, owner, "{\"action\":\"acknowledge\",\"version\":\"new-test\"}"));
+			assertThat(call(HttpMethod.GET, CONTRACT, owner, null)).hasStatusOk().bodyJson()
+				.extractingPath("$.active").isEqualTo(true);
+		}
+		finally {
+			jdbc.sql("delete from legal_document where version='new-test'").update();
+		}
+	}
+
 	private static final String APP = "/v1/seller/application";
 
 	@Test

@@ -33,9 +33,11 @@ public class OnboardingService implements SellerOnboardings {
 	private final Locations locations;
 
 	private final TermsConsent terms;
+	private final ContractService contracts;
 
 	OnboardingService(SellerOnboardingRepository onboardings, Catalog catalog, Locations locations,
-			TermsConsent terms) {
+			TermsConsent terms, ContractService contracts) {
+		this.contracts = contracts;
 		this.onboardings = onboardings;
 		this.catalog = catalog;
 		this.locations = locations;
@@ -45,7 +47,11 @@ public class OnboardingService implements SellerOnboardings {
 	@Override
 	@Transactional(readOnly = true)
 	public OnboardingView currentState(SellerId sellerId) {
-		return OnboardingViews.of(load(sellerId));
+		var registration = load(sellerId);
+		if (registration.application().outcome() == com.custiva.hub.onboarding.domain.Review.Outcome.APPROVED) {
+			return OnboardingViews.of(registration, contracts.nextAction(sellerId));
+		}
+		return OnboardingViews.of(registration);
 	}
 
 	public OnboardingView chooseOffering(SellerId sellerId, Offering offering) {

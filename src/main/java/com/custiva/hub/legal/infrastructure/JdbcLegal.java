@@ -63,6 +63,17 @@ class JdbcLegal implements LegalDocuments, TermsConsent {
 	}
 
 	@Override
+	public boolean currentFor(SellerId seller) {
+		try {
+			checkConsent(seller, null, null);
+			return true;
+		}
+		catch (InvalidFieldException outdated) {
+			return false;
+		}
+	}
+
+	@Override
 	public void checkConsent(SellerId seller, String terms, String privacy) {
 		requireCurrent(terms != null ? terms : acceptedVersion(seller).orElse(null));
 		requirePrivacy(privacy != null ? privacy : jdbc.sql("""

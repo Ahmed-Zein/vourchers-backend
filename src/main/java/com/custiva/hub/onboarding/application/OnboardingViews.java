@@ -25,8 +25,12 @@ final class OnboardingViews {
 	}
 
 	static OnboardingView of(SellerOnboarding onboarding) {
-		String step = code(onboarding.currentStep());
-		return new OnboardingView(step, onboarding.application().submitted() ? onboarding.application().nextAction() : step, code(onboarding.offering()),
+		return of(onboarding, onboarding.application().submitted() ? onboarding.application().nextAction()
+				: code(onboarding.currentStep()));
+	}
+
+	static OnboardingView of(SellerOnboarding onboarding, String action) {
+		return new OnboardingView(code(onboarding.currentStep()), action, code(onboarding.offering()),
 				code(onboarding.sellerType()), shop(onboarding.shopDetails()), personal(onboarding.personalDetails()),
 				slots(onboarding));
 	}

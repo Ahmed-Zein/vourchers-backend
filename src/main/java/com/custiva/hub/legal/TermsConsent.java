@@ -13,6 +13,8 @@ public interface TermsConsent {
 	 */
 	void requireCurrent(String version);
 
+	boolean currentFor(SellerId seller);
+
 	void requirePrivacy(String version);
 
 	void acknowledgePrivacy(SellerId seller, String version);
