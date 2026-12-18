@@ -34,6 +34,8 @@ Review ownership comes from the submitted record. Only a designated Operator wit
 
 Figma describes the seller outcomes. The local server provides one staff identity. Set `CUSTIVA_OPERATOR_PASSWORD` to a separate random value of at least 16 characters. Without it, login is disabled. POST `/auth/operator` with a JSON password and use the returned bearer token on Operator routes only. It expires in 15 minutes or on restart. Seller credentials cannot grant staff access. Leave production staff authentication disabled until an identity provider is agreed.
 
+Use GET `/operator/reviews?kind=application` for pending cases. Pass nextCursor as cursor to continue. PUT `/operator/reviews/{id}/claim` before GET `/operator/reviews/{id}`. Use the review ETag for decisions. GET `/operator/reviews/{id}/evidence/{item}` requires the active claim and a separate grant. Set `CUSTIVA_OPERATOR_EVIDENCE=false` to disable private images.
+
 ## Local sign-in
 
 These exist only in the `local` profile, so the apps can be built before Google and SMS are set up:

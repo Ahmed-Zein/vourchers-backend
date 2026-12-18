@@ -28,6 +28,8 @@ tags:
   - name: Catalog
   - name: Locations
   - name: Onboarding
+  - name: Reviews
+    description: Local Operator review of submitted applications.
 
 paths:
   /auth/operator:
@@ -966,11 +968,116 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '428': { $ref: '#/components/responses/MissingVersion' }
 
+  /operator/reviews:
+    get:
+      tags: [Reviews]
+      operationId: listReviews
+      summary: List pending applications in queue order
+      x-screens: [A11, A12a, A12b, A12c]
+      parameters:
+        - $ref: '#/components/parameters/ReviewKind'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Up to 25 entries in queue order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueuePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /operator/reviews/{id}/claim:
+    put:
+      tags: [Reviews]
+      operationId: claimReview
+      summary: Claim one pending application or resume your claim
+      x-screens: [A11, A12a, A12b, A12c]
+      parameters:
+        - $ref: '#/components/parameters/ReviewId'
+      responses:
+        '200':
+          description: Current claim and review version
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueueItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /operator/reviews/{id}:
+    get:
+      tags: [Reviews]
+      operationId: getReview
+      summary: Read submitted details and prior decisions for your claimed case
+      x-screens: [A11, A12a, A12b, A12c]
+      parameters:
+        - $ref: '#/components/parameters/ReviewId'
+      responses:
+        '200':
+          description: Private registration details without image data
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaseDetails' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /operator/reviews/{id}/evidence/{item}:
+    get:
+      tags: [Reviews]
+      operationId: readEvidence
+      summary: Read a submitted image with explicit permission and a current claim
+      x-screens: [A11, A12a, A12b, A12c]
+      parameters:
+        - $ref: '#/components/parameters/ReviewId'
+        - $ref: '#/components/parameters/EvidenceItem'
+      responses:
+        '200':
+          description: Private ID image. Do not cache.
+          content:
+            image/jpeg: {}
+            image/png: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StepConflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }
 
   parameters:
+    ReviewId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ReviewKind:
+      name: kind
+      in: query
+      schema: { type: string, enum: [application] }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    EvidenceItem:
+      name: item
+      in: path
+      required: true
+      schema: { type: string, enum: [front, back] }
     IdSide:
       name: side
       in: path
@@ -994,6 +1101,11 @@ components:
       schema: { type: string, default: en }
 
   responses:
+    Forbidden:
+      description: Operator lacks the required grant or active claim.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Unavailable:
       description: Service unavailable. Retry later.
       content:
@@ -1354,6 +1466,40 @@ components:
           description: One entry per slot, ordered. Empty until personal details are saved.
           items: { $ref: '#/components/schemas/BranchSlot' }
 
+    QueuePage:
+      type: object
+      required: [data, nextCursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/QueueItem' }
+        nextCursor: { type: [string, 'null'] }
+    QueueItem:
+      type: object
+      required: [id, kind, version, queuedAt, targetAt, claimed]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, const: application }
+        version: { type: integer }
+        queuedAt: { type: string, format: date-time }
+        targetAt: { type: [string, 'null'], format: date-time }
+        claimed: { type: boolean }
+    CaseDetails:
+      type: object
+      required: [review, registration, history]
+      properties:
+        review: { $ref: '#/components/schemas/QueueItem' }
+        registration: { $ref: '#/components/schemas/Onboarding' }
+        history:
+          type: array
+          items:
+            type: object
+            required: [attempt, outcome, reason, decidedAt]
+            properties:
+              attempt: { type: string, format: uuid }
+              outcome: { type: string }
+              reason: { type: string }
+              decidedAt: { type: string, format: date-time }
     Application:
       type: object
       required: [id, version, status, presentSides, submittedAt, targetAt, nextAction]

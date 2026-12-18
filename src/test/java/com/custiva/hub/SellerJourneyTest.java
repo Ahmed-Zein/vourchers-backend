@@ -63,6 +63,30 @@ class SellerJourneyTest {
 		assertThat(call(HttpMethod.GET, "/v1/operator/reviews", token(signUp()), null)).hasStatus(401);
 	}
 
+	private static final String QUEUE = "/v1/operator/reviews";
+
+	private String submitted(String owner) throws Exception {
+		String tag = call(HttpMethod.GET, APP, owner, null).getResponse().getHeader("ETag");
+		String front = upload(owner, "front", tag, image("png"));
+		String both = upload(owner, "back", front, image("jpeg"));
+		return JsonPath.read(ok(submit(owner, both, "first"), 201), "$.id");
+	}
+
+	@Test
+	void queueHidesEvidenceUntilClaimed() throws Exception {
+		String id = submitted(onlineTrainer());
+		String path = QUEUE + "/" + id;
+		String actor = operatorToken();
+		assertThat(ok(call(HttpMethod.GET, QUEUE, actor, null))).contains(id).doesNotContain("Sarah", "frontId");
+		assertThat(call(HttpMethod.GET, path, actor, null)).hasStatus(403);
+		assertThat(call(HttpMethod.GET, path + "/evidence/front", actor, null)).hasStatus(403);
+		String claim = ok(call(HttpMethod.PUT, path + "/claim", actor, null));
+		assertThat(ok(call(HttpMethod.PUT, path + "/claim", actor, null))).isEqualTo(claim);
+		assertThat(ok(call(HttpMethod.GET, path, actor, null))).contains("Sarah").doesNotContain("frontId");
+		assertThat(call(HttpMethod.GET, path + "/evidence/front", actor, null)).hasStatusOk().body()
+			.isEqualTo(image("png"));
+	}
+
 	private static final String APP = "/v1/seller/application";
 
 	@Test

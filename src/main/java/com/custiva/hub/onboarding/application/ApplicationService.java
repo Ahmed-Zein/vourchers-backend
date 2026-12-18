@@ -30,14 +30,16 @@ public class ApplicationService {
 	private final Optional<EvidenceStore> storage;
 	private final TermsConsent consent;
 	private final ReviewService reviews;
+	private final Rounds rounds;
 	private final Clock clock;
 
 	ApplicationService(SellerOnboardingRepository drafts, Optional<EvidenceStore> storage, TermsConsent consent,
-			ReviewService reviews, Clock clock) {
+			ReviewService reviews, Rounds rounds, Clock clock) {
 		this.drafts = drafts;
 		this.storage = storage;
 		this.consent = consent;
 		this.reviews = reviews;
+		this.rounds = rounds;
 		this.clock = clock;
 	}
 
@@ -57,6 +59,10 @@ public class ApplicationService {
 		if (image == null) {
 			throw new NotFoundException("NOT_FOUND", "Upload this side first.");
 		}
+		return read(image);
+	}
+
+	byte[] read(Image image) {
 		try {
 			return storage.orElseThrow(ApplicationService::unavailable).read(reference(image));
 		}
@@ -112,7 +118,9 @@ public class ApplicationService {
 		draft.requireDocuments();
 		checkVersion(current, version);
 		consent.checkConsent(seller, null, null);
-		draft.submit(key, clock.instant());
+		var now = clock.instant();
+		draft.submit(key, now);
+		rounds.add(seller, new Rounds.Round(current.id(), now, now, null, false, version, null), "submit", key);
 		drafts.save(draft);
 		reviews.start(current.id(), seller, Review.Kind.APPLICATION);
 		return current(seller);

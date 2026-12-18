@@ -12,6 +12,7 @@ import com.custiva.hub.onboarding.domain.Application;
 import com.custiva.hub.onboarding.domain.Branch;
 import com.custiva.hub.onboarding.domain.Offering;
 import com.custiva.hub.onboarding.domain.PersonalDetails;
+import com.custiva.hub.onboarding.domain.Review;
 import com.custiva.hub.onboarding.domain.SellerOnboarding;
 import com.custiva.hub.onboarding.domain.SellerType;
 import com.custiva.hub.onboarding.domain.ShopDetails;
@@ -95,6 +96,10 @@ class SellerOnboardingEntity {
 	private Integer backKey;
 	private Instant submittedAt;
 	private String submissionKey;
+	private UUID reviewAttempt;
+
+	@Enumerated(EnumType.STRING)
+	private Review.Outcome reviewOutcome;
 
 	@Version
 	private Integer version;
@@ -115,6 +120,8 @@ class SellerOnboardingEntity {
 		backKey = draft.back() == null ? null : draft.back().keyVersion();
 		submittedAt = draft.submittedAt();
 		submissionKey = draft.submissionKey();
+		reviewAttempt = draft.attempt();
+		reviewOutcome = draft.outcome();
 		offering = source.offering();
 		sellerType = source.sellerType();
 		copyShop(source.shopDetails());
@@ -169,7 +176,8 @@ class SellerOnboardingEntity {
 		return SellerOnboarding.restore(new SellerId(sellerId), offering, sellerType, shop(), personal(),
 				domainBranches, branchesConfirmed, new Application(applicationId, version,
 						frontId == null ? null : new Application.Image(frontId, frontKey),
-						backId == null ? null : new Application.Image(backId, backKey), submittedAt, submissionKey));
+						backId == null ? null : new Application.Image(backId, backKey), submittedAt, submissionKey,
+						reviewAttempt, reviewOutcome));
 	}
 
 	private ShopDetails shop() {

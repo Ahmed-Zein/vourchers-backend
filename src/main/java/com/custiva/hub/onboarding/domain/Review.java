@@ -54,6 +54,13 @@ public record Review(UUID id, SellerId owner, Kind kind, int version, UUID revie
 		return reviewer == null ? new Review(id, owner, kind, version + 1, actor.id(), outcome, null, now) : this;
 	}
 
+	public void requireClaim(Operator actor) {
+		if (kind != Kind.APPLICATION || !actor.decisions().contains(kind)
+				|| !actor.id().equals(reviewer) || outcome != Outcome.PENDING) {
+			throw new ForbiddenException();
+		}
+	}
+
 	public void requireEvidenceAccess(Operator actor) {
 		if (!actor.evidenceAccess() || !actor.decisions().contains(kind)
 				|| !actor.id().equals(reviewer) || outcome != Outcome.PENDING) {
