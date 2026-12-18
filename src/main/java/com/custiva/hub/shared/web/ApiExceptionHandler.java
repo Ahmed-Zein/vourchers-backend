@@ -10,6 +10,7 @@ import com.custiva.hub.shared.domain.InvalidFieldException;
 import com.custiva.hub.shared.domain.NotFoundException;
 import com.custiva.hub.shared.domain.RateLimitedException;
 import com.custiva.hub.shared.domain.UnauthorizedException;
+import com.custiva.hub.shared.domain.UnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
@@ -40,6 +41,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail handle(ForbiddenException ex) {
 		return Problems.of(HttpStatus.FORBIDDEN, ex.code(), ex.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(UnavailableException ex) {
+		return Problems.of(HttpStatus.SERVICE_UNAVAILABLE, ex.code(), ex.getMessage());
 	}
 
 	record FieldError(String field, String code, String message) {

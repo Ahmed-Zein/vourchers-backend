@@ -63,9 +63,12 @@ Each row says what the contract does today, so work can start before it is answe
 
 The 2-try limit comes from reading A04a and A04b together: one wrong try leaves 1, and the voice call is offered after the second.
 
+## Map provider
+
+Set `CUSTIVA_MAPS_URL` to an approved Nominatim-compatible base URL with search and reverse endpoints. The adapter requests English Egyptian addresses and matches known place names to catalog IDs. Unmatched IDs remain null for manual selection. A missing or unavailable provider returns 503. Tests use a local HTTP fixture.
+
 ## Not covered
 
-- Map search and reverse geocoding (A09b) are in the contract but not implemented. They need a maps provider, or the app can use a maps SDK directly.
 - A10a onwards, including stepper step 4. `documents` is a placeholder name for that step.
 - A13 Terms screen: the endpoint is inferred from the link on A03.
 - Vouchers/offers: A01c mentions selling offers and scanning them, but no screen shows this.

@@ -60,6 +60,16 @@ class SellerJourneyTest {
 	}
 
 	@Test
+	void mapLookupsRequireAuthenticationAndValidInput() {
+		String path = "/v1/locations/search?q=ab";
+		assertThat(call(HttpMethod.GET, path, null, null)).hasStatus(401);
+		String token = token(signUp());
+		assertThat(call(HttpMethod.GET, "/v1/locations/search?q=x", token, null)).hasStatus(422);
+		assertThat(call(HttpMethod.GET, "/v1/locations/reverse-geocode?latitude=91&longitude=30", token, null))
+			.hasStatus(422);
+	}
+
+	@Test
 	void sellerRegistersAndComesBack() {
 		String session = signUp();
 		assertThat((Boolean) JsonPath.read(session, "$.isNewAccount")).isTrue();

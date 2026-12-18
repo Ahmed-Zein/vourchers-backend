@@ -612,9 +612,8 @@ paths:
     get:
       tags: [Locations]
       operationId: searchLocations
-      x-status: planned
       summary: Search for a district or location
-      description: Drop this if the app calls a maps SDK directly.
+      description: Uses the configured geocoder. Manual address entry remains available.
       x-screens: [A09b]
       parameters:
         - name: q
@@ -637,15 +636,15 @@ paths:
                     items: { $ref: '#/components/schemas/ResolvedLocation' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /locations/reverse-geocode:
     get:
       tags: [Locations]
       operationId: reverseGeocode
-      x-status: planned
       summary: Resolve a map pin to an address
-      description: Fills the address card and preselects the dropdowns on A09c. Drop this if the app calls a maps SDK directly.
+      description: Fills the address card and preselects the dropdowns on A09c. Uses the configured geocoder. Manual address entry remains available.
       x-screens: [A09b, A09c]
       x-inferred: true
       parameters:
@@ -667,6 +666,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+        '503': { $ref: '#/components/responses/Unavailable' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
   /seller/onboarding:
@@ -872,6 +872,11 @@ components:
       schema: { type: string, default: en }
 
   responses:
+    Unavailable:
+      description: Service unavailable. Retry later.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     OnboardingState:
       description: Full onboarding state after the operation
       content:
