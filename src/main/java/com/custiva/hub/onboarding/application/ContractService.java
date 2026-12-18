@@ -193,12 +193,8 @@ public class ContractService {
 	public record Document(String type, byte[] bytes) {
 	}
 
-	public Document signedPaper(SellerId seller) {
-		var contract = current(seller).contract();
-		if (contract.receipt() == null || contract.paper() == null) {
-			throw new ConflictException("NO_SIGNED_COPY", "A signed paper copy is unavailable.");
-		}
-		return new Document(contract.paper().copy().mediaType(), files.read(contract.paper().file()));
+	public void requireApproved(SellerId seller) {
+		approved(seller);
 	}
 
 	@Transactional(readOnly = true)

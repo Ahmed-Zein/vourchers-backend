@@ -51,7 +51,7 @@ The store uses one active key. Keep it stable across restarts. Replacing it make
 
 ## Signing and home
 
-The local agreement and annexes are draft fixtures. Use the [signing flow](docs/api/README.md) with synthetic names and files. In-app signing produces a PDF receipt. This is a demo record of assent, without a certificate or identity check. For non-Latin names, install DejaVu Sans or set the JVM property `custiva.pdf.font` to a TrueType font with the required characters.
+The local profile uses a [blank demo agreement](src/main/resources/agreements/local-draft.pdf). Download, print, sign and upload a copy with synthetic details. The [signing flow](docs/api/README.md) returns receipts as JSON. Configure `custiva.agreement-pdf` with an approved PDF resource for other environments. Without a file, downloads return 503.
 
 Use `CUSTIVA_OPERATOR_PAPER_CHECKS=false` to remove signature review permission. Paper signing requires encrypted storage. The app shows a 24-hour review target. Approval activates the seller if consent is current. A returned copy can be replaced or followed by in-app signing. Metrics are unknown, support is optional and deal operations are disabled.
 

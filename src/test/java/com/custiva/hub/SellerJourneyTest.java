@@ -288,12 +288,7 @@ class SellerJourneyTest {
 		assertThat(contractChange(owner, HttpMethod.POST, "/signatures", updated, valid.replace("Sarah", "Other")))
 			.hasStatus(409);
 		assertThat(call(HttpMethod.GET, CONTRACT + "/document", stranger, null)).hasStatus(409);
-		var pdf = call(HttpMethod.GET, CONTRACT + "/document", owner, null);
-		assertThat(pdf).hasStatusOk().hasContentType(MediaType.APPLICATION_PDF);
-		try (var signed = org.apache.pdfbox.Loader.loadPDF(pdf.getResponse().getContentAsByteArray())) {
-			assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(signed))
-				.contains("Sarah Ahmed", "Refund annex", "Offers and promotions");
-		}
+		assertBlankAgreement(owner);
 		assertThat(call(HttpMethod.GET, "/v1/seller/home", owner, null)).hasStatusOk().bodyJson()
 			.extractingPath("$.active").isEqualTo(true);
 		assertThat(call(HttpMethod.GET, "/v1/seller/onboarding", owner, null)).hasStatusOk().bodyJson()
@@ -420,8 +415,14 @@ class SellerJourneyTest {
 		assertThat(ok(call(HttpMethod.GET, CONTRACT, owner, null))).contains("signed", "paper", "Sarah Ahmed");
 		assertThat(call(HttpMethod.GET, APP, owner, null)).hasStatusOk().bodyJson()
 			.extractingPath("$.nextAction").isEqualTo("home");
-		assertThat(call(HttpMethod.GET, CONTRACT + "/document", owner, null)).hasContentType(MediaType.IMAGE_JPEG)
-			.body().isEqualTo(image("jpeg"));
+		assertBlankAgreement(owner);
+	}
+
+	private byte[] assertBlankAgreement(String owner) throws Exception {
+		var pdf = call(HttpMethod.GET, CONTRACT + "/document", owner, null);
+		byte[] expected = new org.springframework.core.io.ClassPathResource("agreements/local-draft.pdf").getContentAsByteArray();
+		assertThat(pdf).hasStatusOk().hasContentType(MediaType.APPLICATION_PDF).body().isEqualTo(expected);
+		return expected;
 	}
 
 	@Test
@@ -429,7 +430,7 @@ class SellerJourneyTest {
 		String owner = approved();
 		assertThat(attach(owner, "\"0\"", "%PDF-invalid".getBytes())).hasStatus(415);
 		assertThat(attach(owner, "\"0\"", new byte[10_000_001])).hasStatus(413);
-		byte[] printable = call(HttpMethod.GET, CONTRACT + "/document", owner, null).getResponse().getContentAsByteArray();
+		byte[] printable = assertBlankAgreement(owner);
 		var first = attach(owner, "\"0\"", printable);
 		assertThat(first).hasStatusOk().bodyJson().extractingPath("$.copy.pages").isEqualTo(1);
 		var second = attach(owner, first.getResponse().getHeader("ETag"), image("png"));

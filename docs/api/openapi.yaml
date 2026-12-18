@@ -1180,15 +1180,13 @@ paths:
     get:
       tags: [Signing]
       operationId: downloadAgreement
-      summary: Download the agreement or signed document
+      summary: Download the blank seller agreement for printing
       x-screens: [A12d, A12f, A12g]
       responses:
         '200':
-          description: Private printable PDF or accepted paper original
+          description: Static PDF for approved sellers. Signing leaves this file unchanged. GET /seller/contract returns the receipt.
           content:
             application/pdf: {}
-            image/jpeg: {}
-            image/png: {}
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '#/components/responses/StepConflict' }
         '503': { $ref: '#/components/responses/Unavailable' }

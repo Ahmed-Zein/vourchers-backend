@@ -7,6 +7,7 @@ spring:
     locations: classpath:db/migration,classpath:db/local
 
 custiva:
+  agreement-pdf: classpath:agreements/local-draft.pdf
   identity:
     jwt-secret: local-only-jwt-secret-do-not-use-elsewhere
     otp-secret: local-only-otp-secret-do-not-use-elsewhere

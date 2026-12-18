@@ -7,11 +7,14 @@ import com.custiva.hub.legal.LegalDocument;
 import com.custiva.hub.onboarding.application.ContractService;
 import com.custiva.hub.onboarding.domain.Contract;
 import com.custiva.hub.onboarding.domain.Paper;
+import com.custiva.hub.shared.domain.UnavailableException;
 import com.custiva.hub.shared.web.Problems;
 import com.custiva.hub.shared.domain.SellerId;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -38,8 +41,11 @@ class ContractController {
 
 	private final ContractService contracts;
 
-	ContractController(ContractService contracts) {
+	private final Resource agreement;
+
+	ContractController(ContractService contracts, @Value("${custiva.agreement-pdf:#{null}}") Resource agreement) {
 		this.contracts = contracts;
+		this.agreement = agreement;
 	}
 
 	record Consent(@NotBlank String version, @NotBlank String action) {
@@ -111,15 +117,13 @@ class ContractController {
 	}
 
 	@GetMapping("/contract/document")
-	ResponseEntity<byte[]> download(@AuthenticationPrincipal Jwt jwt) throws java.io.IOException {
-		var contract = contracts.current(owner(jwt)).contract();
-		if (contract.receipt() != null && contract.paper() != null) {
-			var file = contracts.signedPaper(owner(jwt));
-			return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(file.type()))
-				.header("Content-Disposition", "attachment").body(file.bytes());
+	ResponseEntity<Resource> download(@AuthenticationPrincipal Jwt jwt) {
+		contracts.requireApproved(owner(jwt));
+		if (agreement == null || !agreement.isReadable()) {
+			throw new UnavailableException("NO_AGREEMENT", "Agreement PDF is unavailable.");
 		}
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
-			.header("Content-Disposition", "attachment; filename=agreement.pdf").body(AgreementPdf.render(contract));
+			.header("Content-Disposition", "attachment; filename=agreement.pdf").body(agreement);
 	}
 
 	private static SellerId owner(Jwt jwt) {

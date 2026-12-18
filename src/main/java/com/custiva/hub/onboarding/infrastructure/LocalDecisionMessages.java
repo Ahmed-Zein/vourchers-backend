@@ -13,7 +13,7 @@ class LocalDecisionMessages {
 	@TransactionalEventListener
 	void signed(Contract.Receipt receipt) {
 		System.getLogger(getClass().getName()).log(System.Logger.Level.INFO,
-				"Local signed-copy message for receipt {0}. Open My contract.", receipt.reference());
+				"Local signing receipt notification for receipt {0}. Open My contract.", receipt.reference());
 	}
 
 	@TransactionalEventListener
