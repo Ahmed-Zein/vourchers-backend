@@ -11,7 +11,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /** Swagger UI for the hand-written contract in docs/api, which Maven copies to {@code classpath:/swagger/}. */
 @Configuration
-@Profile("local")
+@Profile({ "local", "mobile-dev" })
 class SwaggerUiConfig implements WebMvcConfigurer {
 
 	@Override

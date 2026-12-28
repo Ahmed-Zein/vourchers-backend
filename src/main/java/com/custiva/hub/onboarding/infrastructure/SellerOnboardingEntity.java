@@ -18,6 +18,7 @@ import com.custiva.hub.onboarding.domain.SellerType;
 import com.custiva.hub.onboarding.domain.ShopDetails;
 import com.custiva.hub.shared.domain.SellerId;
 import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Convert;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
@@ -49,14 +50,19 @@ class SellerOnboardingEntity {
 
 	private String shopName;
 
+	@Convert(converter = OptionsConverter.class)
 	private List<String> shopSectors;
 
+	@Convert(converter = OptionsConverter.class)
 	private List<String> shopFormats;
 
+	@Convert(converter = OptionsConverter.class)
 	private List<String> shopSubjects;
 
+	@Convert(converter = OptionsConverter.class)
 	private List<String> shopServices;
 
+	@Convert(converter = OptionsConverter.class)
 	private List<String> shopFields;
 
 	private String firstName;

@@ -25,7 +25,8 @@ class JpaSellerOnboardingRepository implements SellerOnboardingRepository {
 
 	@Override
 	public Optional<SellerOnboarding> lock(SellerId sellerId) {
-		return entities.findBySellerId(sellerId.value()).map(SellerOnboardingEntity::toDomain);
+		// The transaction holds the only SQLite connection until commit or rollback.
+		return find(sellerId);
 	}
 
 	/**

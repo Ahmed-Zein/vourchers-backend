@@ -111,7 +111,7 @@ class SellerJourneyTest {
 
 	private String reviewId(String owner) {
 		String state = ok(call(HttpMethod.GET, APP, owner, null));
-		return jdbc.sql("select review_attempt::text from seller_onboarding where application_id = ?")
+		return jdbc.sql("select review_attempt from seller_onboarding where application_id = ?")
 			.param(java.util.UUID.fromString(JsonPath.read(state, "$.id"))).query(String.class).single();
 	}
 
@@ -823,6 +823,16 @@ class SellerJourneyTest {
 			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("authorisedBrands[0].brandName");
 		assertThat(put(token, "/branches/1", BRANCH.replace("city_zamalek", "city_luxor"))).hasStatus(422)
 			.bodyJson().extractingPath("$.errors[0].field").isEqualTo("cityId");
+	}
+
+	@Test
+	void localSellerResumesAtPersonalDetails() {
+		phone = "+201000000099";
+		String session = ok(verify(ok(requestCode("sign_in"), 201), latestCode()));
+		assertThat(call(HttpMethod.GET, "/v1/seller/onboarding", token(session), null)).hasStatusOk()
+			.bodyJson().isLenientlyEqualTo("""
+				{"currentStep":"personal_details","shopDetails":{"name":"Demo Yarn Shop","sectors":["yarn_threads"]}}
+				""");
 	}
 
 	@Test

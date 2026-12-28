@@ -19,7 +19,7 @@ class JpaOtpChallengeRepository implements OtpChallengeRepository {
 
 	@Override
 	public Optional<OtpChallenge> findForUpdate(UUID id) {
-		return entities.findWithLockById(id).map(OtpChallengeEntity::toDomain);
+		return entities.findById(id).map(OtpChallengeEntity::toDomain);
 	}
 
 	@Override

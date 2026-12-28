@@ -50,7 +50,7 @@ class JdbcContracts implements Contracts {
 	public void append(SellerId owner, Contract contract, String command, String key) {
 		jdbc.sql("""
 				insert into contract_history(seller_id,version,snapshot,command,request_key,recorded_at)
-				values (?,?,cast(? as jsonb),?,?,?)
+				values (?,?,?,?,?,?)
 				""").params(owner.value(), contract.version(), json.writeValueAsString(contract), command, key,
 					Timestamp.from(clock.instant())).update();
 	}
