@@ -51,7 +51,7 @@ class JdbcRounds implements Rounds {
 	}
 
 	private static Round round(ResultSet rs, int row) throws SQLException {
-		return new Round(rs.getObject("attempt", UUID.class), rs.getTimestamp("queued_at").toInstant(),
+		return new Round(UUID.fromString(rs.getString("attempt")), rs.getTimestamp("queued_at").toInstant(),
 				rs.getTimestamp("submitted_at").toInstant(), target(rs), rs.getBoolean("second_used"),
 				rs.getInt("request_version"), rs.getString("decision_key"));
 	}
@@ -87,12 +87,12 @@ class JdbcRounds implements Rounds {
 		return jdbc.sql("""
 				select a.attempt, a.queued_at, a.target_at, h.kind, h.version
 				from application_round a
-				join lateral (select version, outcome, kind from review_history
-				              where attempt=a.attempt order by version desc limit 1) h on true
-				where h.outcome='PENDING' and h.kind=coalesce(?,h.kind) and (cast(? as uuid) is null or
+				join review_history h on h.attempt=a.attempt and h.version=(
+				    select max(version) from review_history where attempt=a.attempt)
+				where h.outcome='PENDING' and h.kind=coalesce(?,h.kind) and (? is null or
 				    (a.queued_at, a.attempt) > (select queued_at, attempt from application_round where attempt=?))
 				order by a.queued_at, a.attempt limit 26
-				""").params(kind == null ? null : kind.name(), after, after).query((rs, i) -> new Item(rs.getObject("attempt", UUID.class),
+				""").params(kind == null ? null : kind.name(), after, after).query((rs, i) -> new Item(UUID.fromString(rs.getString("attempt")),
 					Review.Kind.valueOf(rs.getString("kind")), rs.getInt("version"), rs.getTimestamp("queued_at").toInstant(),
 					target(rs))).list();
 	}
@@ -102,7 +102,7 @@ class JdbcRounds implements Rounds {
 		return jdbc.sql("""
 				select attempt, outcome, reason, recorded_at from review_history
 				where seller_id=? and outcome <> 'PENDING' order by recorded_at, attempt
-				""").param(seller.value()).query((rs, i) -> new Decision(rs.getObject("attempt", UUID.class),
+				""").param(seller.value()).query((rs, i) -> new Decision(UUID.fromString(rs.getString("attempt")),
 					Review.Outcome.valueOf(rs.getString("outcome")), rs.getString("reason"),
 					rs.getTimestamp("recorded_at").toInstant())).list();
 	}

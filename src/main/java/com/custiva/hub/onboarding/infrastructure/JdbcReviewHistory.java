@@ -39,8 +39,9 @@ class JdbcReviewHistory implements ReviewHistory {
 	public Review current(UUID attempt) {
 		return jdbc.sql("select * from review_history where attempt = ? order by version desc limit 1")
 			.param(attempt)
-			.query((rs, row) -> new Review(attempt, new SellerId(rs.getObject("seller_id", UUID.class)),
-					Review.Kind.valueOf(rs.getString("kind")), rs.getInt("version"), rs.getObject("reviewer", UUID.class),
+			.query((rs, row) -> new Review(attempt, new SellerId(UUID.fromString(rs.getString("seller_id"))),
+					Review.Kind.valueOf(rs.getString("kind")), rs.getInt("version"),
+					rs.getString("reviewer") == null ? null : UUID.fromString(rs.getString("reviewer")),
 					Review.Outcome.valueOf(rs.getString("outcome")), rs.getString("reason"),
 					rs.getTimestamp("recorded_at").toInstant()))
 			.optional()

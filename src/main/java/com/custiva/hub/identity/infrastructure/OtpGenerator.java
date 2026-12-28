@@ -15,7 +15,7 @@ interface OtpGenerator {
 
 @Component
 @Profile("local")
-class LocalOtpGenerator implements OtpGenerator {
+class FixedOtpGenerator implements OtpGenerator {
 
 	@Override
 	public String generate() {

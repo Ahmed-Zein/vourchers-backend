@@ -1,11 +1,3 @@
-# Local development only: starts PostgreSQL from compose.yaml and logs OTP codes.
-spring:
-  docker:
-    compose:
-      enabled: true
-  flyway:
-    locations: classpath:db/migration,classpath:db/local
-
 custiva:
   agreement-pdf: classpath:agreements/local-draft.pdf
   identity:

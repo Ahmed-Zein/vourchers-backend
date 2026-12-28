@@ -1,13 +1,22 @@
+name: custiva-mobile
 services:
-  postgres:
-    image: 'postgres:18-alpine'
-    environment:
-      POSTGRES_DB: custiva_hub
-      POSTGRES_USER: custiva
-      POSTGRES_PASSWORD: custiva
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
     ports:
-      - '127.0.0.1::5432'
+      - "127.0.0.1:18081:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: mobile-dev
+      CUSTIVA_DB_PATH: /data/sqlite/custiva.sqlite
+      CUSTIVA_JWT_SECRET: ${CUSTIVA_JWT_SECRET:?required}
+      CUSTIVA_OTP_SECRET: ${CUSTIVA_OTP_SECRET:?required}
+      CUSTIVA_EVIDENCE_DIRECTORY: /data/evidence
+      CUSTIVA_EVIDENCE_KEY: ${CUSTIVA_EVIDENCE_KEY:?required}
     volumes:
-      - 'postgres-data:/var/lib/postgresql'
+      - sqlite:/data/sqlite
+      - evidence:/data/evidence
 volumes:
-  postgres-data:
+  sqlite:
+  evidence:

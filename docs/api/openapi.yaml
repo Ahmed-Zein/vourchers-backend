@@ -16,7 +16,7 @@ info:
     - Errors are `application/problem+json`. Clients branch on `code`, never on `detail`.
     - Operations marked `x-inferred: true` are needed by the flow but not drawn on a screen.
     - Operations marked `x-status: planned` are not implemented yet.
-    - Operations marked `x-profile: local` exist only in local development. Use email/password in place of Google. Local OTP challenges always use 1234 without SMS.
+    - Operations marked `x-profile: local` exist only in local development. Use email/password in place of Google. Only local challenges and resends use 1234. In mobile-dev delivery returns 503 (OTP_UNAVAILABLE) until a provider is configured. Code lookup stays local.
 servers:
   - url: /v1
     description: The host serving this document
@@ -108,6 +108,7 @@ paths:
               schema: { $ref: '#/components/schemas/OtpChallenge' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /auth/otp/challenges/{challengeId}/verify:
     parameters:
@@ -218,6 +219,7 @@ paths:
               schema: { $ref: '#/components/schemas/Problem' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 
   /auth/otp/codes/{phone}:
     get:
@@ -256,12 +258,12 @@ paths:
     post:
       tags: [Auth]
       operationId: signUpWithPassword
-      summary: Create an account with email and password (local only)
+      summary: Create an account with email and password (local and private mobile development)
       description: |
         Stands in for Google sign-up on A01d. The account has `seller.phone: null` and
         `seller.acceptedTermsVersion: null`, so terms and privacy are confirmed with the personal
         details. The email is not verified.
-      x-profile: local
+      x-profiles: [local, mobile-dev]
       security: []
       requestBody:
         required: true
@@ -290,8 +292,8 @@ paths:
     post:
       tags: [Auth]
       operationId: signInWithPassword
-      summary: Sign in with email and password (local only)
-      x-profile: local
+      summary: Sign in with email and password (local and private mobile development)
+      x-profiles: [local, mobile-dev]
       security: []
       requestBody:
         required: true
@@ -567,7 +569,7 @@ paths:
                       - { code: candles_soap, label: Candles & soap }
                       - { code: baking_food, label: Baking & food }
                 job_titles:
-                  summary: A08a (only CEO is visible in the design)
+                  summary: A08a example (additional demo titles are provisional)
                   value:
                     data:
                       - { code: ceo, label: CEO }

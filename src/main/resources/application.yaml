@@ -9,10 +9,19 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
-  docker:
-    compose:
-      enabled: false
+      ddl-auto: none
+    properties:
+      hibernate.type.preferred_uuid_jdbc_type: CHAR
+      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+  datasource:
+    url: jdbc:sqlite:${CUSTIVA_DB_PATH:custiva.sqlite}
+    hikari:
+      # One transaction at a time, including read-modify-write operations.
+      maximum-pool-size: 1
+      data-source-properties:
+        foreign_keys: true
+        busy_timeout: 5000
+        journal_mode: WAL
   jackson:
     mapper:
       accept-case-insensitive-enums: true

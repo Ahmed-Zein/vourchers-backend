@@ -21,10 +21,6 @@ class JdbcOtpSendLog implements OtpSendLog {
 
 	@Override
 	public List<Instant> lockAndFindSince(EgyptianMobile phone, Instant since) {
-		jdbc.sql("select pg_advisory_xact_lock(hashtextextended('otp_send:' || ?, 0))")
-			.param(phone.value())
-			.query((rs, row) -> row)
-			.list();
 		return jdbc.sql("select sent_at from otp_send where phone = ? and sent_at > ? order by sent_at desc")
 			.params(phone.value(), Timestamp.from(since))
 			.query((rs, row) -> rs.getTimestamp("sent_at").toInstant())

@@ -35,7 +35,7 @@ class Fakes {
 	/** Starts at the real time and moves only forward, when told to. Microseconds, like the real clock bean. */
 	static class TestClock extends Clock {
 
-		private Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+		private Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
 		void advance(Duration duration) {
 			now = now.plus(duration);

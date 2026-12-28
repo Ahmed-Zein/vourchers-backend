@@ -10,13 +10,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
-/** The whole application on a real PostgreSQL, with fakes for the clock and Google. */
+/** The whole application on isolated SQLite, with fakes for the clock and Google. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
+@SpringBootTest(properties = "spring.datasource.url=jdbc:sqlite::memory:")
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
-@Import({ TestcontainersConfiguration.class, Fakes.class })
+@Import({ Fakes.class })
 @interface ApiTest {
 
 }

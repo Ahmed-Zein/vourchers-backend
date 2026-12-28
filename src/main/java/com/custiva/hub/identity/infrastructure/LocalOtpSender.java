@@ -15,8 +15,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Logs codes and keeps them in memory instead of sending them; the database has only hashes. Local only: without a
- * real {@link OtpSender} the app deliberately fails to start in any other profile.
+ * Only local development can log and look up codes.
  */
 @Component
 @Profile("local")

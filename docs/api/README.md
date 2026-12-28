@@ -7,7 +7,7 @@ The contract is in [`openapi.yaml`](./openapi.yaml). It covers the original 24 r
 | Image | Screen | Calls |
 |---|---|---|
 | 1-3 | A01a-c Onboarding slides | None (static) |
-| 4 | A01d Welcome | Local email/password sign-up and sign-in. Google deferred |
+| 4 | A01d Welcome | Local and private mobile email/password sign-up and sign-in. Google deferred |
 | 5 | A02 Sign in | `POST /auth/otp/challenges` (`sign_in`) |
 | 6 | A03 Add phone number | `GET /legal-documents/seller_terms`, `GET /legal-documents/privacy_policy`, `POST /auth/otp/challenges` (`sign_up`) |
 | 7-9 | A04a-c Verify code | `POST /auth/otp/challenges/{id}/verify`, `POST .../resend` |
@@ -41,12 +41,14 @@ Use GET `/operator/reviews?kind=application` for pending applications. Set `CUST
 
 POST `/operator/reviews/{id}/decisions` with the current review ETag in If-Match and a unique Idempotency-Key. Send an outcome and reason. For fixes_needed include corrections with individual target and reason. Only front, back and commercialRegisterNumber can reopen. Corrections retain queue order and start a 24-hour target on resubmission. Rejections allow one request strictly before 336 elapsed hours. Approval returns the registered categories and a next step for agreement review. No deal privileges follow. Decision delivery is a local stub.
 
+A08a shows CEO. The five additional job titles are provisional catalog entries pending Q28.
+
 ## Local sign-in
 
-These exist only in the `local` profile, so the apps can be built before Google and SMS are set up:
+A01d–A04 support synthetic test accounts. In private `mobile-dev`, use email/password. OTP delivery returns 503 until a provider is configured. Google has no configured audience. Phone registration and consent require published documents.
 
 - `POST /auth/password/sign-up` and `POST /auth/password/sign-in`: email and password instead of Google. They return the same `Session`.
-- `GET /auth/otp/codes/{phone}`: the last code sent to a phone, for A04.
+- Local only, `GET /auth/otp/codes/{phone}`: the last code sent to a phone, for A04.
 
 A03 records current terms and privacy versions on successful verification. At A08, supply either version if missing or outdated. A06 returns minBranchCount and requiredEvidence. Recheck them after every type change.
 
@@ -56,7 +58,7 @@ Each row says what the contract does today, so work can start before it is answe
 
 | # | The design says | The contract assumes |
 |---|---|---|
-| 1 | The text says 6-digit code; A04 draws 4 boxes | 4 digits, fixed to 1234 locally until Twilio integration |
+| 1 | The text says 6-digit code; A04 draws 4 boxes | 4 digits, fixed to 1234 locally only |
 | 2 | A04a's correct code leads to A05, even for a returning seller | Route by `onboarding.currentStep`; a finished seller goes to the app home |
 | 3 | Deferred Google sign-up skips phone and terms ("to be confirmed") | Allowed. Phone stays null; terms are accepted at A08. Nothing collects the phone later |
 | 4 | Tax card and commercial register are required for everyone, including individuals working from home; A06 says documents depend on type | Require both for business owners and institutions. Optional for the other three types |

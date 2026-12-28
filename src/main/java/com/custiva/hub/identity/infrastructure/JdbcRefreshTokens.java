@@ -48,8 +48,8 @@ class JdbcRefreshTokens implements RefreshTokens {
 				where token_hash = ? and used_at is null and expires_at > ?
 				returning seller_id, family_id""")
 			.params(at, hash(token), at)
-			.query((rs, row) -> new Grant(new SellerId(rs.getObject("seller_id", UUID.class)),
-					rs.getObject("family_id", UUID.class)))
+			.query((rs, row) -> new Grant(new SellerId(UUID.fromString(rs.getString("seller_id"))),
+					UUID.fromString(rs.getString("family_id"))))
 			.optional();
 	}
 

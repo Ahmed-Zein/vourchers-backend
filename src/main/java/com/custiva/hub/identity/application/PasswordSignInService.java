@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Email and password, for local development. Before using it elsewhere, add email verification, password reset
+ * Email and password, for private test accounts. Before public use, add email verification, password reset
  * and a limit on wrong passwords.
  */
 @Service

@@ -16,10 +16,10 @@ public class HubApplication {
 		SpringApplication.run(HubApplication.class, args);
 	}
 
-	/** Microseconds, like PostgreSQL. Finer times get rounded when stored and no longer match the original. */
+	/** Match the millisecond precision of persisted SQLite timestamps. */
 	@Bean
 	Clock clock() {
-		return Clock.tick(Clock.systemUTC(), Duration.ofNanos(1000));
+		return Clock.tick(Clock.systemUTC(), Duration.ofMillis(1));
 	}
 
 }
